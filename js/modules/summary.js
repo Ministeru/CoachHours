@@ -282,6 +282,20 @@ function generateMonthlyPDF() {
 
   const workDaySet = new Set();
   monthSessions.forEach(s => { if (!s.cancelled?.whole && !s.cancelled?.general) workDaySet.add(s.date); });
+  // Event-contributed hours (events with startTime/endTime set count as camp sessions) —
+  // mirrors the same block in renderSummary() so the PDF's totals match the on-screen summary.
+  const visibleEvents = isAdmin() ? events : events.filter(ev => (ev.coaches || []).some(c => c.coachId === currentUser?.id));
+  const evDayRows = [];
+  visibleEvents.forEach(ev => {
+    if (!ev.startTime || !ev.endTime) return;
+    const evH = (timeToMins(ev.endTime) - timeToMins(ev.startTime)) / 60;
+    if (evH <= 0) return;
+    eventDates(ev).filter(d => d.startsWith(prefix)).forEach(d => {
+      campHours += evH; campCount++;
+      workDaySet.add(d);
+      evDayRows.push({ date: d, name: ev.name, hours: evH, startTime: ev.startTime, endTime: ev.endTime });
+    });
+  });
   const workDays       = workDaySet.size;
   const transportTotal = workDays * (settings.transportBonus || 0);
   const totalEarnings  = calcEarnings(privateHours, 'private') + calcEarnings(groupHours, 'group') + calcEarnings(doubleHours, 'double') + calcEarnings(campHours, 'camp') + transportTotal;
@@ -296,22 +310,33 @@ function generateMonthlyPDF() {
     if (last && last.date === s.date) last.sessions.push(s);
     else byDay.push({ date: s.date, sessions: [s] });
   });
+  // Merge event-day entries into byDay in sorted order
+  evDayRows.forEach(ev => {
+    let slot = byDay.find(d => d.date === ev.date);
+    if (!slot) {
+      const idx = byDay.findIndex(d => d.date > ev.date);
+      slot = { date: ev.date, sessions: [], evEntries: [] };
+      if (idx === -1) byDay.push(slot); else byDay.splice(idx, 0, slot);
+    }
+    (slot.evEntries = slot.evEntries || []).push(ev);
+  });
 
   _pdfDirAttr  = lang === 'he' ? 'rtl' : 'ltr';
   _pdfFileName = `summary-${prefix}.pdf`;
 
   const PDF_FULL_DAY_KEYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 
-  const dayBlocksHtml = byDay.map(({ date, sessions: daySessions }) => {
+  const dayBlocksHtml = byDay.map(({ date, sessions: daySessions, evEntries: dayEvEntries = [] }) => {
     const [y, mo, d] = date.split('-').map(Number);
     const dow      = new Date(y, mo - 1, d).getDay();
     const dayLabel = `${t(PDF_FULL_DAY_KEYS[dow])}, ${d} ${t(MONTH_NAMES[mo - 1])}`;
 
-    const dayHours    = daySessions.reduce((sum, s) => sum + sessionHours(s), 0);
+    const dayHours    = daySessions.reduce((sum, s) => sum + sessionHours(s), 0)
+                      + dayEvEntries.reduce((sum, ev) => sum + ev.hours, 0);
     const dayEarnings = daySessions.reduce((sum, s) => {
       if (s.cancelled?.whole || s.cancelled?.general) return sum;
       return sum + calcEarnings(sessionHours(s), s.type);
-    }, 0);
+    }, 0) + dayEvEntries.reduce((sum, ev) => sum + calcEarnings(ev.hours, 'camp'), 0);
 
     const rows = daySessions.map(s => {
       const h           = sessionHours(s);
@@ -327,6 +352,19 @@ function generateMonthlyPDF() {
         </td>
         <td style="padding:6px 0 6px 0;font-size:12px;text-align:end;color:${hoursColor};white-space:nowrap;vertical-align:top">
           ${fmtHoursDecimal(h)}${!isCancelled ? `<br><span style="color:#999;font-size:11px">₪${earnings}</span>` : ''}
+        </td>
+      </tr>`;
+    }).join('');
+
+    const evRows = dayEvEntries.map(ev => {
+      const earnings = calcEarnings(ev.hours, 'camp').toFixed(0);
+      return `<tr>
+        <td style="padding:6px 0;font-size:13px;font-weight:500;width:100%">
+          ${escH(ev.name)}
+          <div style="font-size:11px;color:#666;font-weight:400;margin-top:2px">${ev.startTime} – ${ev.endTime}</div>
+        </td>
+        <td style="padding:6px 0 6px 0;font-size:12px;text-align:end;color:#111;white-space:nowrap;vertical-align:top">
+          ${fmtHoursDecimal(ev.hours)}<br><span style="color:#999;font-size:11px">₪${earnings}</span>
         </td>
       </tr>`;
     }).join('');
@@ -347,7 +385,7 @@ function generateMonthlyPDF() {
           <div style="font-size:11px;color:#666">${escH(t(MONTH_NAMES[mo - 1]))} ${year}</div>
         </div>
       </div>
-      <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows}${dayTotalHtml}</table>
+      <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows}${evRows}${dayTotalHtml}</table>
     </div>`;
   }).join('');
 
