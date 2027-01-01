@@ -1,247 +1,125 @@
 // ─── SUMMARY ──────────────────────────────────────────────
 let summaryDate = new Date();
 
-// Private and duo are billed per 45-min session unit; group and camp are per hour
-function calcEarnings(hours, type) {
-  const r = type === 'private' ? (settings.ratePrivate || 0)
-          : type === 'double'  ? (settings.rateDouble  || 0)
-          : type === 'camp'    ? (settings.rateCamp    || 0)
-          : (settings.rateGroup || 0);
-  return (type === 'private' || type === 'double') ? (hours * 60 / 45) * r : hours * r;
-}
-
-function sessionHours(s) {
-  if (s.cancelled?.whole || s.cancelled?.general) return 0;
-  if (s.cancelled?.from) {
-    const played = timeToMins(s.cancelled.from) - timeToMins(s.startTime);
-    return Math.max(0, played) / 60;
-  }
-  return (timeToMins(s.endTime) - timeToMins(s.startTime)) / 60;
-}
+const FULL_DAY_KEYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 
 function isSummaryMonthPast() {
   const today = new Date();
   const sy = summaryDate.getFullYear(), sm = summaryDate.getMonth();
-  const ty = today.getFullYear(),       tm = today.getMonth();
-  return sy < ty || (sy === ty && sm < tm);
+  return sy < today.getFullYear() || (sy === today.getFullYear() && sm < today.getMonth());
+}
+
+function summaryPrefix() { return dateISO(summaryDate).slice(0, 7); }
+
+function statusText(status) {
+  return status === 'rainPaid' ? '🌧 ' + t('rainPaid')
+    : status === 'rain' ? '🌧 ' + t('rainWhole')
+    : status === 'partial' ? '🌧 ' + t('rainFrom')
+    : status === 'cancelled' ? '✕ ' + t('cancelGeneral') : '';
+}
+
+function groupByDay(items) {
+  const days = [];
+  items.forEach(i => {
+    const last = days[days.length - 1];
+    if (last && last.date === i.date) last.items.push(i);
+    else days.push({ date: i.date, items: [i] });
+  });
+  return days;
 }
 
 function renderSummary() {
   const year = summaryDate.getFullYear();
   const month = summaryDate.getMonth();
-  const monthStr = String(month+1).padStart(2,'0');
-  const prefix = `${year}-${monthStr}`;
-
   document.getElementById('summary-h1').textContent = t('summary');
   document.getElementById('summary-subtitle').textContent = t('summarySubtitle');
 
-  const monthSessions = getCalendarSessions().filter(s => s.date.startsWith(prefix));
+  const m = computeMonth(summaryPrefix());
+  const types = SESSION_TYPES.filter(x => m.byType[x.id]);
 
-  let privateHours = 0, groupHours = 0, privateCount = 0, groupCount = 0;
-  let doubleHours  = 0, campHours  = 0, doubleCount  = 0, campCount  = 0;
-  let rainCancelled = 0, generalCancelled = 0, partialCount = 0;
-  monthSessions.forEach(s => {
-    const h = sessionHours(s);
-    if (s.cancelled?.whole)   { rainCancelled++;    return; }
-    if (s.cancelled?.general) { generalCancelled++; return; }
-    if (s.cancelled?.from) partialCount++;
-    if      (s.type === 'private') { privateHours += h; privateCount++; }
-    else if (s.type === 'double')  { doubleHours  += h; doubleCount++;  }
-    else if (s.type === 'camp')    { campHours    += h; campCount++;    }
-    else                           { groupHours   += h; groupCount++;   }
-  });
-
-  const workDaySet = new Set();
-  monthSessions.forEach(s => { if (!s.cancelled?.whole && !s.cancelled?.general) workDaySet.add(s.date); });
-  // Event-contributed hours (events with startTime/endTime set count as camp sessions)
-  const visibleEvents = isAdmin() ? events : events.filter(ev => (ev.coaches || []).some(c => c.coachId === currentUser?.id));
-  const evDayRows = [];
-  visibleEvents.forEach(ev => {
-    if (!ev.startTime || !ev.endTime) return;
-    const evH = (timeToMins(ev.endTime) - timeToMins(ev.startTime)) / 60;
-    if (evH <= 0) return;
-    eventDates(ev).filter(d => d.startsWith(prefix)).forEach(d => {
-      campHours += evH; campCount++;
-      workDaySet.add(d);
-      evDayRows.push({ date: d, name: ev.name, hours: evH, startTime: ev.startTime, endTime: ev.endTime });
-    });
-  });
-  const workDays       = workDaySet.size;
-  const transportTotal = workDays * (settings.transportBonus || 0);
-  const totalEarnings  = calcEarnings(privateHours, 'private') + calcEarnings(groupHours, 'group') + calcEarnings(doubleHours, 'double') + calcEarnings(campHours, 'camp') + transportTotal;
-  const totalHours     = privateHours + groupHours + doubleHours + campHours;
-
-  const isPast = isSummaryMonthPast();
-
-  const nav = `<div style="display:flex;align-items:center;justify-content:center;padding:0 16px 12px;gap:2px">
-    <button onclick="summaryPrev()" style="background:none;border:none;color:var(--text2);font-size:26px;cursor:pointer;padding:8px 12px;line-height:1;font-family:inherit">‹</button>
-    <div style="font-size:16px;font-weight:600;width:180px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${monthName(month)} ${year}</div>
-    <button onclick="summaryNext()" style="background:none;border:none;color:var(--text2);font-size:26px;cursor:pointer;padding:8px 12px;line-height:1;font-family:inherit">›</button>
+  const nav = `<div class="month-nav">
+    <button class="cal-nav" onclick="summaryPrev()">‹</button>
+    <div>${monthName(month)} ${year}</div>
+    <button class="cal-nav" onclick="summaryNext()">›</button>
   </div>`;
 
-  // Type rows for breakdown
-  const typeRows = [];
-  if (privateCount) typeRows.push({ label: t('privateSessions'), count: privateCount, hours: privateHours, color: '#22c55e', earnings: calcEarnings(privateHours, 'private') });
-  if (groupCount)   typeRows.push({ label: t('groupSessions'),   count: groupCount,   hours: groupHours,   color: '#60a5fa', earnings: calcEarnings(groupHours,   'group')   });
-  if (doubleCount)  typeRows.push({ label: t('doubleSessions'),  count: doubleCount,  hours: doubleHours,  color: '#a78bfa', earnings: calcEarnings(doubleHours,  'double')  });
-  if (campCount)    typeRows.push({ label: t('campSessions'),    count: campCount,    hours: campHours,    color: '#fb923c', earnings: calcEarnings(campHours,    'camp')    });
+  const line = (color, label, detail, value) => `<div class="sum-typrow">
+    <span class="sum-typswatch" style="background:${color}"></span>
+    <span class="sum-typlabel">${label}</span>
+    <span class="sum-typtxt">${detail}</span>
+    <span class="sum-typamt">${value}</span>
+  </div>`;
 
-  // Stacked bar — proportional width per session type
-  const stackSegs = totalHours > 0 && typeRows.length
-    ? typeRows.map(tr => `<div class="sum-seg" style="width:${(tr.hours / totalHours * 100).toFixed(1)}%;background:${tr.color}"></div>`).join('')
-    : '';
-  const stackedBar = stackSegs ? `<div class="sum-stack">${stackSegs}</div>` : '';
-
-  // Type legend rows
-  const typeLegRows = typeRows.map(tr =>
-    `<div class="sum-typrow">
-      <span class="sum-typswatch" style="background:${tr.color}"></span>
-      <span class="sum-typlabel">${tr.label}</span>
-      <span class="sum-typtxt">${tr.count}${SEP}${fmtHoursDecimal(tr.hours)}</span>
-      <span class="sum-typamt">₪${tr.earnings.toFixed(0)}</span>
-    </div>`
-  ).join('');
-
-  const extraLegRows = [
-    transportTotal > 0 ? `<div class="sum-typrow">
-      <span class="sum-typswatch" style="background:var(--text3)"></span>
-      <span class="sum-typlabel">${t('transportBonus')}</span>
-      <span class="sum-typtxt">${workDays} ${t('workDays')}</span>
-      <span class="sum-typamt">₪${transportTotal.toFixed(0)}</span>
-    </div>` : '',
-    partialCount ? `<div class="sum-typrow">
-      <span class="sum-typswatch" style="background:var(--orange);opacity:0.5"></span>
-      <span class="sum-typlabel">🌧 ${t('partialSessions')}</span>
-      <span class="sum-typtxt"></span>
-      <span class="sum-typamt" style="color:var(--text2);font-weight:500">${partialCount}</span>
-    </div>` : '',
-    rainCancelled ? `<div class="sum-typrow">
-      <span class="sum-typswatch" style="background:var(--text3)"></span>
-      <span class="sum-typlabel">🌧 ${t('rainCancelledSessions')}</span>
-      <span class="sum-typtxt"></span>
-      <span class="sum-typamt" style="color:var(--text3);font-weight:500">${rainCancelled}</span>
-    </div>` : '',
-    generalCancelled ? `<div class="sum-typrow">
-      <span class="sum-typswatch" style="background:var(--text3)"></span>
-      <span class="sum-typlabel">✕ ${t('cancelledSessions')}</span>
-      <span class="sum-typtxt"></span>
-      <span class="sum-typamt" style="color:var(--text3);font-weight:500">${generalCancelled}</span>
-    </div>` : '',
+  const rows = [
+    ...types.map(x => line(x.color, t(x.id), `${m.byType[x.id].count}${SEP}${fmtHoursDecimal(m.byType[x.id].hours)}`, money(m.byType[x.id].amount))),
+    m.travel ? line('var(--text3)', t('transportBonus'), `${m.workDays} ${t('workDays')}`, money(m.travel)) : '',
+    m.bonusTotal ? line('var(--accent)', t('bonuses'), '', money(m.bonusTotal)) : '',
+    m.counts.rainPaid ? line('var(--blue)', '🌧 ' + t('rainPaid'), '', m.counts.rainPaid) : '',
+    m.counts.partial ? line('var(--orange)', '🌧 ' + t('partialSessions'), '', m.counts.partial) : '',
+    m.counts.rain ? line('var(--text3)', '🌧 ' + t('rainCancelledSessions'), '', m.counts.rain) : '',
+    m.counts.cancelled ? line('var(--text3)', '✕ ' + t('cancelledSessions'), '', m.counts.cancelled) : '',
   ].join('');
 
-  const hasBreakdown = typeRows.length > 0 || transportTotal > 0 || partialCount || rainCancelled || generalCancelled;
+  const stack = m.hours > 0
+    ? `<div class="sum-stack">${types.map(x => `<div class="sum-seg" style="width:${(m.byType[x.id].hours / m.hours * 100).toFixed(1)}%;background:${x.color}"></div>`).join('')}</div>` : '';
 
-  // Single unified card: earnings + stats + breakdown
-  const heroCard = `<div class="card sum-balance">
+  const hero = `<div class="card sum-balance">
     <div class="sum-balance-label">${t('totalEarnings')}</div>
-    <div class="sum-balance-amount">₪${totalEarnings.toFixed(0)}</div>
+    <div class="sum-balance-amount">${money(m.total)}</div>
     <div class="sum-balance-stats">
-      <div class="sum-stat"><span>${t('totalHours')}</span><strong>${fmtHoursDecimal(totalHours)}</strong></div>
-      <div class="sum-stat"><span>${t('workDays')}</span><strong>${workDays}</strong></div>
+      <div class="sum-stat"><span>${t('totalHours')}</span><strong>${fmtHoursDecimal(m.hours)}</strong></div>
+      <div class="sum-stat"><span>${t('sessionsWord')}</span><strong>${m.count}</strong></div>
+      <div class="sum-stat"><span>${t('workDays')}</span><strong>${m.workDays}</strong></div>
     </div>
-    ${hasBreakdown ? `<div class="sum-breakdown">${stackedBar}<div class="sum-typelist">${typeLegRows}${extraLegRows}</div></div>` : ''}
+    ${rows ? `<div class="sum-breakdown">${stack}<div class="sum-typelist">${rows}</div></div>` : ''}
   </div>`;
 
-  // PDF export button — always enabled; warning shown inside preview if month is current
-  const pdfBtn = `<div style="padding:0 16px 8px">
-    <button id="summary-pdf-btn" onclick="generateMonthlyPDF()" style="width:100%;background:var(--bg3);border:0.5px solid var(--border);border-radius:var(--radius-sm);padding:10px;font-size:13px;font-weight:500;color:var(--text2);font-family:inherit;cursor:pointer">↓ ${t('exportPDF')}</button>
+  const bonusCard = viewingUserId || !contractEnabled() ? '' : `<div class="card">
+    <div class="card-head"><strong>${t('bonuses')}</strong><button class="btn-add" onclick="openBonusModal()">${t('addBonus')}</button></div>
+    ${m.bonuses.map(b => `<div class="sum-typrow">
+      <span class="sum-typlabel">${t('bonus_' + b.kind)}${b.note ? SEP + escH(b.note) : ''}</span>
+      <span class="sum-typtxt">${b.qty}${SEP}${b.date.slice(8)}/${b.date.slice(5, 7)}</span>
+      <span class="sum-typamt">${money(bonusAmount(b))}</span>
+      <button class="icon-btn" onclick="deleteBonus('${escQ(b.id)}')" aria-label="${t('delete')}">×</button>
+    </div>`).join('')}
   </div>`;
 
-  // Build day groups for session log
-  const sortedSessions = [...monthSessions].sort((a,b) => a.date.localeCompare(b.date)||a.startTime.localeCompare(b.startTime));
-  const byDay = [];
-  sortedSessions.forEach(s => {
-    const last = byDay[byDay.length - 1];
-    if (last && last.date === s.date) last.sessions.push(s);
-    else byDay.push({ date: s.date, sessions: [s] });
-  });
-  // Merge event-day entries into byDay in sorted order
-  evDayRows.forEach(ev => {
-    let slot = byDay.find(d => d.date === ev.date);
-    if (!slot) {
-      const idx = byDay.findIndex(d => d.date > ev.date);
-      slot = { date: ev.date, sessions: [], evEntries: [] };
-      if (idx === -1) byDay.push(slot); else byDay.splice(idx, 0, slot);
-    }
-    (slot.evEntries = slot.evEntries || []).push(ev);
-  });
+  const extras = `${bonusCard}
+    <div class="summary-actions">
+      <button id="summary-pdf-btn" class="btn btn-secondary" onclick="generateMonthlyPDF()">↓ ${t('exportPDF')}</button>
+      ${contractEnabled() && contractMeta ? `<button class="btn btn-secondary" onclick="openContract()">${t('myContract')}</button>` : ''}
+    </div>
+    ${contractEnabled() ? `<p class="hint payday">${t('payday')}</p>` : ''}`;
 
-  // Day-by-day session log
-  const FULL_DAY_KEYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
-
-  const dayBlocks = byDay.map(({ date, sessions: daySessions, evEntries: dayEvEntries = [] }) => {
+  const days = groupByDay(m.items).map(({ date, items }) => {
     const [y, mo, d] = date.split('-').map(Number);
-    const dow = new Date(y, mo-1, d).getDay();
-    const fullDayName = t(FULL_DAY_KEYS[dow]);
-
-    const dayHours    = daySessions.reduce((sum, s) => sum + sessionHours(s), 0)
-                      + dayEvEntries.reduce((sum, ev) => sum + ev.hours, 0);
-    const dayEarnings = daySessions.reduce((sum, s) => {
-      if (s.cancelled?.whole || s.cancelled?.general) return sum;
-      return sum + calcEarnings(sessionHours(s), s.type);
-    }, 0) + dayEvEntries.reduce((sum, ev) => sum + calcEarnings(ev.hours, 'camp'), 0);
-
-    const rows = daySessions.map((s, i) => {
-      const h = sessionHours(s);
-      const isCancelled = !!(s.cancelled?.whole || s.cancelled?.general);
-      const isPartial = !!s.cancelled?.from;
-      const earnings = calcEarnings(h, s.type).toFixed(0);
-      const isLast = (i === daySessions.length - 1) && dayEvEntries.length === 0;
-      const rowClick = isAdmin()
-        ? `onclick="openSummarySession('${escQ(s.id)}')" style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;cursor:pointer;${isLast?'':'border-bottom:0.5px solid var(--border);'}${isCancelled?'opacity:0.4;':''}"`
-        : `onclick="goToCalendarDay('${date}')" style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;cursor:pointer;${isLast?'':'border-bottom:0.5px solid var(--border);'}${isCancelled?'opacity:0.4;':''}"`;
-      return `<div ${rowClick}>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escH(s.name)}</div>
-          <div style="font-size:11px;color:var(--text2);margin-top:2px">${escH(t(s.type||'private'))}${SEP}${s.startTime}${isPartial?' – '+s.cancelled.from:' – '+s.endTime}${isCancelled?(s.cancelled?.whole?SEP+'🌧 '+escH(t('rainWhole')):SEP+'✕ '+escH(t('cancelGeneral'))):isPartial?SEP+'🌧 '+escH(t('rainFrom')):''}</div>
+    const rowsHtml = items.map(i => {
+      const click = i.isEvent ? '' : isAdmin() ? `onclick="openSummarySession('${escQ(i.sessionId)}')"` : `onclick="goToCalendarDay('${date}')"`;
+      const off = i.status === 'rain' || i.status === 'cancelled';
+      return `<div class="day-row${off ? ' off' : ''}" ${click}>
+        <span class="day-dot" style="background:${typeInfo(i.type).color}"></span>
+        <div class="day-main">
+          <div class="day-name">${escH(i.name)}</div>
+          <div class="day-meta">${t(i.type)}${SEP}${i.start} – ${i.end}${i.paying != null ? SEP + i.paying + ' ' + t('paying') : ''}${i.status !== 'ok' ? SEP + statusText(i.status) : ''}</div>
         </div>
-        <div style="text-align:${lang==='he'?'left':'right'};flex-shrink:0">
-          <div style="font-size:13px;font-weight:500;color:${isCancelled?'var(--text3)':isPartial?'var(--orange)':'var(--text)'}">${fmtHoursDecimal(h)}</div>
-          ${!isCancelled?`<div style="font-size:11px;color:var(--text2)">₪${earnings}</div>`:''}
-        </div>
+        <div class="day-amt">${off ? '' : money(i.amount)}<small>${fmtHoursDecimal(i.hours)}</small></div>
       </div>`;
     }).join('');
-
-    const evRows = dayEvEntries.map((ev, i) => {
-      const isLast = i === dayEvEntries.length - 1;
-      return `<div style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;${isLast?'':'border-bottom:0.5px solid var(--border);'}">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escH(ev.name)}</div>
-          <div style="font-size:11px;color:var(--text2);margin-top:2px">${t('camp')}${SEP}${ev.startTime} – ${ev.endTime}</div>
-        </div>
-        <div style="text-align:${lang==='he'?'left':'right'};flex-shrink:0">
-          <div style="font-size:13px;font-weight:500">${fmtHoursDecimal(ev.hours)}</div>
-          <div style="font-size:11px;color:var(--text2)">₪${calcEarnings(ev.hours,'camp').toFixed(0)}</div>
-        </div>
-      </div>`;
-    }).join('');
-
-    const dayTotalRow = dayHours > 0 ? `
-      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;margin-top:4px;border-top:0.5px solid var(--border)">
-        <span style="font-size:11px;font-weight:600;color:var(--text2)">${fmtHoursDecimal(dayHours)}</span>
-        ${dayEarnings > 0 ? `<span style="font-size:11px;font-weight:700;color:var(--green)">₪${dayEarnings.toFixed(0)}</span>` : ''}
-      </div>` : '';
-
-    return `<div class="card" style="margin-bottom:8px">
-      <div onclick="goToCalendarDay('${date}')" style="cursor:pointer;display:flex;align-items:center;gap:12px;margin-bottom:10px;padding-bottom:10px;border-bottom:0.5px solid var(--border)">
-        <div style="font-size:30px;font-weight:800;color:var(--text);line-height:1;letter-spacing:-1px;min-width:2ch;text-align:center">${d}</div>
-        <div>
-          <div style="font-size:14px;font-weight:700;color:var(--text);line-height:1.2">${escH(fullDayName)}</div>
-          <div style="font-size:11px;color:var(--text2);margin-top:1px">${escH(t(MONTH_NAMES[mo-1]))} ${year}</div>
-        </div>
+    const total = items.reduce((sum, i) => sum + i.amount, 0);
+    return `<div class="card day-card">
+      <div class="card-head" onclick="goToCalendarDay('${date}')">
+        <strong>${t(FULL_DAY_KEYS[new Date(y, mo - 1, d).getDay()])} ${d}/${mo}</strong>
+        <span class="day-total">${money(total)}</span>
       </div>
-      ${rows}${evRows}
-      ${dayTotalRow}
+      ${rowsHtml}
     </div>`;
   }).join('');
-
-  const listCard = byDay.length ? dayBlocks : `<div class="empty">${t('noSessions')}</div>`;
 
   document.getElementById('summary-body').innerHTML =
     nav +
     `<div class="sum-grid">
-      <div class="sum-left">${heroCard}${pdfBtn}</div>
-      <div class="sum-right"><div class="section-divider">${t('monthlySummary')}</div>${listCard}</div>
+      <div class="sum-left">${hero}${extras}</div>
+      <div class="sum-right"><div class="section-divider">${t('monthlySummary')}</div>${days || `<div class="empty">${t('noSessions')}</div>`}</div>
     </div>`;
 }
 
@@ -254,164 +132,116 @@ function summaryNext() {
   renderSummary();
 }
 
+// ─── BONUSES ──────────────────────────────────────────────
+let _bonusKind = 'signup';
+
+function openBonusModal() {
+  if (!requireAuth() || viewingUserId) return;
+  _bonusKind = 'signup';
+  const today = dateISO(new Date());
+  const date = today.startsWith(summaryPrefix()) ? today : summaryPrefix() + '-01';
+  createModal(`
+    <div class="sheet-title">${t('bonuses')}</div>
+    <div class="form-group">
+      <label class="form-label">${t('bonusKind')}</label>
+      <div class="chip-group">${Object.keys(BONUS_KINDS).map(k => `<button class="chip${k === _bonusKind ? ' active' : ''}" id="bonus-${k}" onclick="setBonusKind('${k}')">${t('bonus_' + k)}</button>`).join('')}</div>
+      <p class="hint" id="bonus-hint" style="margin-top:6px">${t('hint_signup')}</p>
+    </div>
+    <div>
+      <div class="form-group"><label class="form-label">${t('quantity')}</label><input type="number" id="bonus-qty" min="1" value="1" inputmode="numeric"></div>
+      <div class="form-group"><label class="form-label">${t('date')}</label><div class="day-strip" id="bonus-date-strip"></div><div id="bonus-date" hidden></div></div>
+    </div>
+    <div class="form-group"><label class="form-label">${t('notes')}</label><input type="text" id="bonus-note"></div>
+    <button class="btn btn-primary" onclick="saveBonus()">${t('save')}</button>
+    <button class="btn btn-secondary" onclick="closeModal()">${t('cancel')}</button>
+  `);
+  pickDay('bonus-date', date);
+}
+
+function setBonusKind(kind) {
+  _bonusKind = kind;
+  Object.keys(BONUS_KINDS).forEach(k => document.getElementById('bonus-' + k)?.classList.toggle('active', k === kind));
+  document.getElementById('bonus-hint').textContent = t('hint_' + kind);
+}
+
+function saveBonus() {
+  if (!requireAuth() || viewingUserId) return;
+  const qty = parseInt(document.getElementById('bonus-qty').value, 10);
+  const date = dpGetDates('bonus-date')[0];
+  if (!date || !(qty > 0)) return;
+  bonuses = [...bonuses, { id: 'b' + Date.now(), kind: _bonusKind, qty, date, note: document.getElementById('bonus-note').value.trim() }];
+  saveUD('ch_bonuses', bonuses);
+  logActivity('ADD_BONUS', _bonusKind);
+  closeModal();
+  renderSummary();
+}
+
+function deleteBonus(id) {
+  if (!requireAuth() || viewingUserId) return;
+  showConfirmModal(t('confirmDeleteMsg'), () => {
+    bonuses = bonuses.filter(b => b.id !== id);
+    saveUD('ch_bonuses', bonuses);
+    closeModal();
+    renderSummary();
+  });
+}
 
 let _pdfContentHtml = '';
 let _pdfFileName    = '';
 let _pdfDirAttr     = 'ltr';
 
 function generateMonthlyPDF() {
-  const year   = summaryDate.getFullYear();
-  const month  = summaryDate.getMonth();
-  const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const year = summaryDate.getFullYear();
+  const month = summaryDate.getMonth();
+  const prefix = summaryPrefix();
+  const m = computeMonth(prefix);
 
-  const monthSessions = getCalendarSessions().filter(s => s.date.startsWith(prefix));
-
-  let privateHours = 0, groupHours = 0, privateCount = 0, groupCount = 0;
-  let doubleHours  = 0, campHours  = 0, doubleCount  = 0, campCount  = 0;
-  let rainCancelled = 0, generalCancelled = 0, partialCount = 0;
-  monthSessions.forEach(s => {
-    const h = sessionHours(s);
-    if (s.cancelled?.whole)   { rainCancelled++;    return; }
-    if (s.cancelled?.general) { generalCancelled++; return; }
-    if (s.cancelled?.from) partialCount++;
-    if      (s.type === 'private') { privateHours += h; privateCount++; }
-    else if (s.type === 'double')  { doubleHours  += h; doubleCount++;  }
-    else if (s.type === 'camp')    { campHours    += h; campCount++;    }
-    else                           { groupHours   += h; groupCount++;   }
-  });
-
-  const workDaySet = new Set();
-  monthSessions.forEach(s => { if (!s.cancelled?.whole && !s.cancelled?.general) workDaySet.add(s.date); });
-  // Event-contributed hours (events with startTime/endTime set count as camp sessions) —
-  // mirrors the same block in renderSummary() so the PDF's totals match the on-screen summary.
-  const visibleEvents = isAdmin() ? events : events.filter(ev => (ev.coaches || []).some(c => c.coachId === currentUser?.id));
-  const evDayRows = [];
-  visibleEvents.forEach(ev => {
-    if (!ev.startTime || !ev.endTime) return;
-    const evH = (timeToMins(ev.endTime) - timeToMins(ev.startTime)) / 60;
-    if (evH <= 0) return;
-    eventDates(ev).filter(d => d.startsWith(prefix)).forEach(d => {
-      campHours += evH; campCount++;
-      workDaySet.add(d);
-      evDayRows.push({ date: d, name: ev.name, hours: evH, startTime: ev.startTime, endTime: ev.endTime });
-    });
-  });
-  const workDays       = workDaySet.size;
-  const transportTotal = workDays * (settings.transportBonus || 0);
-  const totalEarnings  = calcEarnings(privateHours, 'private') + calcEarnings(groupHours, 'group') + calcEarnings(doubleHours, 'double') + calcEarnings(campHours, 'camp') + transportTotal;
-  const totalHours     = privateHours + groupHours + doubleHours + campHours;
-
-  const sortedSessions = [...monthSessions].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
-  );
-  const byDay = [];
-  sortedSessions.forEach(s => {
-    const last = byDay[byDay.length - 1];
-    if (last && last.date === s.date) last.sessions.push(s);
-    else byDay.push({ date: s.date, sessions: [s] });
-  });
-  // Merge event-day entries into byDay in sorted order
-  evDayRows.forEach(ev => {
-    let slot = byDay.find(d => d.date === ev.date);
-    if (!slot) {
-      const idx = byDay.findIndex(d => d.date > ev.date);
-      slot = { date: ev.date, sessions: [], evEntries: [] };
-      if (idx === -1) byDay.push(slot); else byDay.splice(idx, 0, slot);
-    }
-    (slot.evEntries = slot.evEntries || []).push(ev);
-  });
-
-  _pdfDirAttr  = lang === 'he' ? 'rtl' : 'ltr';
+  _pdfDirAttr = lang === 'he' ? 'rtl' : 'ltr';
   _pdfFileName = `summary-${prefix}.pdf`;
 
-  const PDF_FULL_DAY_KEYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+  const td = (txt, extra='') => `<td style="font-size:13px;padding:7px 0;border-bottom:0.5px solid #eee${extra}">${txt}</td>`;
+  const row = (label, value) => `<tr>${td(label)}${td(value, ';text-align:end;font-weight:500')}</tr>`;
+  const summaryRows = [
+    ...SESSION_TYPES.filter(x => m.byType[x.id]).map(x =>
+      row(escH(t(x.id)), `${m.byType[x.id].count}${SEP}${escH(fmtHoursDecimal(m.byType[x.id].hours))}${SEP}${money(m.byType[x.id].amount)}`)),
+    m.travel ? row(`${escH(t('transportBonus'))}${SEP}${m.workDays} ${escH(t('workDays'))}`, money(m.travel)) : '',
+    ...m.bonuses.map(b => row(`${escH(t('bonus_' + b.kind))}${b.note ? SEP + escH(b.note) : ''}`, `${b.qty}${SEP}${money(bonusAmount(b))}`)),
+    m.counts.rainPaid ? row('🌧 ' + escH(t('rainPaid')), m.counts.rainPaid) : '',
+    m.counts.rain ? row('🌧 ' + escH(t('rainCancelledSessions')), m.counts.rain) : '',
+    m.counts.cancelled ? row('✕ ' + escH(t('cancelledSessions')), m.counts.cancelled) : '',
+  ].join('');
 
-  const dayBlocksHtml = byDay.map(({ date, sessions: daySessions, evEntries: dayEvEntries = [] }) => {
+  const dayBlocksHtml = groupByDay(m.items).map(({ date, items }) => {
     const [y, mo, d] = date.split('-').map(Number);
-    const dow      = new Date(y, mo - 1, d).getDay();
-    const dayLabel = `${t(PDF_FULL_DAY_KEYS[dow])}, ${d} ${t(MONTH_NAMES[mo - 1])}`;
-
-    const dayHours    = daySessions.reduce((sum, s) => sum + sessionHours(s), 0)
-                      + dayEvEntries.reduce((sum, ev) => sum + ev.hours, 0);
-    const dayEarnings = daySessions.reduce((sum, s) => {
-      if (s.cancelled?.whole || s.cancelled?.general) return sum;
-      return sum + calcEarnings(sessionHours(s), s.type);
-    }, 0) + dayEvEntries.reduce((sum, ev) => sum + calcEarnings(ev.hours, 'camp'), 0);
-
-    const rows = daySessions.map(s => {
-      const h           = sessionHours(s);
-      const isCancelled = !!(s.cancelled?.whole || s.cancelled?.general);
-      const isPartial   = !!s.cancelled?.from;
-      const earnings    = calcEarnings(h, s.type).toFixed(0);
-      const timeRange   = isPartial ? `${s.startTime} – ${s.cancelled.from} 🌧` : `${s.startTime} – ${s.endTime}`;
-      const hoursColor  = isCancelled ? '#888' : isPartial ? '#fb923c' : '#111';
-      return `<tr style="${isCancelled ? 'opacity:0.45;' : ''}">
+    const rows = items.map(i => {
+      const off = i.status === 'rain' || i.status === 'cancelled';
+      return `<tr style="${off ? 'opacity:0.45;' : ''}">
         <td style="padding:6px 0;font-size:13px;font-weight:500;width:100%">
-          ${escH(s.name)}
-          <div style="font-size:11px;color:#666;font-weight:400;margin-top:2px">${timeRange}</div>
+          ${escH(i.name)}
+          <div style="font-size:11px;color:#666;font-weight:400;margin-top:2px">${escH(t(i.type))}${SEP}${i.start} – ${i.end}${i.paying != null ? SEP + i.paying + ' ' + escH(t('paying')) : ''}${i.status !== 'ok' ? SEP + escH(statusText(i.status)) : ''}</div>
         </td>
-        <td style="padding:6px 0 6px 0;font-size:12px;text-align:end;color:${hoursColor};white-space:nowrap;vertical-align:top">
-          ${fmtHoursDecimal(h)}${!isCancelled ? `<br><span style="color:#999;font-size:11px">₪${earnings}</span>` : ''}
+        <td style="padding:6px 0;font-size:12px;text-align:end;white-space:nowrap;vertical-align:top">
+          ${escH(fmtHoursDecimal(i.hours))}${off ? '' : `<br><span style="color:#999;font-size:11px">${money(i.amount)}</span>`}
         </td>
       </tr>`;
     }).join('');
-
-    const evRows = dayEvEntries.map(ev => {
-      const earnings = calcEarnings(ev.hours, 'camp').toFixed(0);
-      return `<tr>
-        <td style="padding:6px 0;font-size:13px;font-weight:500;width:100%">
-          ${escH(ev.name)}
-          <div style="font-size:11px;color:#666;font-weight:400;margin-top:2px">${ev.startTime} – ${ev.endTime}</div>
-        </td>
-        <td style="padding:6px 0 6px 0;font-size:12px;text-align:end;color:#111;white-space:nowrap;vertical-align:top">
-          ${fmtHoursDecimal(ev.hours)}<br><span style="color:#999;font-size:11px">₪${earnings}</span>
-        </td>
-      </tr>`;
-    }).join('');
-
-    const dayTotalHtml = dayHours > 0 ? `
-      <tr><td colspan="2" style="padding-top:8px;border-top:0.5px solid #eee">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:11px;font-weight:700;color:#555">${escH(fmtHoursDecimal(dayHours))}</span>
-          ${dayEarnings > 0 ? `<span style="font-size:11px;font-weight:700;color:#16a34a">₪${dayEarnings.toFixed(0)}</span>` : ''}
-        </div>
-      </td></tr>` : '';
-
     return `<div class="pdf-block" style="border:1px solid #ddd;border-radius:8px;padding:10px 14px;margin-bottom:10px">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;padding-bottom:8px;border-bottom:0.5px solid #eee">
-        <span style="font-size:24px;font-weight:800;color:#111;line-height:1;letter-spacing:-0.5px">${d}</span>
-        <div>
-          <div style="font-size:13px;font-weight:700;color:#111;line-height:1.2">${escH(dayLabel.split(',')[0])}</div>
-          <div style="font-size:11px;color:#666">${escH(t(MONTH_NAMES[mo - 1]))} ${year}</div>
-        </div>
-      </div>
-      <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows}${evRows}${dayTotalHtml}</table>
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px;padding-bottom:6px;border-bottom:0.5px solid #eee">${escH(t(FULL_DAY_KEYS[new Date(y, mo - 1, d).getDay()]))} ${d}/${mo}</div>
+      <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows}</table>
     </div>`;
   }).join('');
 
-  const td  = (txt, extra='') => `<td style="font-size:13px;padding:7px 0;border-bottom:0.5px solid #eee${extra}">${txt}</td>`;
-  const tdR = (txt, extra='') => `<td style="font-size:13px;font-weight:500;text-align:end;padding:7px 0;border-bottom:0.5px solid #eee${extra}">${txt}</td>`;
-  const privateRow  = privateCount  ? `<tr>${td(escH(t('privateSessions')))}${tdR(`${privateCount}${SEP}${escH(fmtHoursDecimal(privateHours))}`)}</tr>` : '';
-  const groupRow    = groupCount    ? `<tr>${td(escH(t('groupSessions')))}${tdR(`${groupCount}${SEP}${escH(fmtHoursDecimal(groupHours))}`)}</tr>` : '';
-  const doubleRow   = doubleCount   ? `<tr>${td(escH(t('doubleSessions')))}${tdR(`${doubleCount}${SEP}${escH(fmtHoursDecimal(doubleHours))}`)}</tr>` : '';
-  const campRow     = campCount     ? `<tr>${td(escH(t('campSessions')))}${tdR(`${campCount}${SEP}${escH(fmtHoursDecimal(campHours))}`)}</tr>` : '';
-  const partialRow      = partialCount      ? `<tr>${td('🌧 '+t('partialSessions'),';color:#fb923c')}${tdR(partialCount,';color:#fb923c')}</tr>` : '';
-  const rainCancelRow   = rainCancelled     ? `<tr>${td('🌧 '+t('rainCancelledSessions'),';color:#888')}${tdR(rainCancelled,';color:#888')}</tr>` : '';
-  const genCancelRow    = generalCancelled  ? `<tr>${td('✕ '+t('cancelledSessions'),';color:#888')}${tdR(generalCancelled,';color:#888')}</tr>` : '';
-
   _pdfContentHtml = `
     <div style="font-size:22px;font-weight:700;letter-spacing:-0.5px;margin-bottom:4px">${escH(monthName(month))} ${year}</div>
-    <div style="font-size:12px;color:#666;margin-bottom:18px">${escH(t('monthlySummary'))}</div>
+    <div style="font-size:12px;color:#666;margin-bottom:18px">${escH(currentUser?.username || '')}${SEP}${escH(t('monthlySummary'))}</div>
     <div class="pdf-block" style="border:1px solid #ddd;border-radius:8px;padding:12px 14px;margin-bottom:18px">
       <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">
-        ${privateRow}${groupRow}${doubleRow}${campRow}${partialRow}${rainCancelRow}${genCancelRow}
-        ${transportTotal > 0 ? `<tr>${td(escH(t('transportBonus'))+SEP+workDays+' '+escH(t('workDays')))}${tdR('₪'+transportTotal.toFixed(0))}</tr>` : ''}
-        <tr><td style="font-size:14px;font-weight:700;padding:9px 0 5px;border-top:1px solid #ccc">${escH(t('totalHours'))}</td><td style="font-size:14px;font-weight:700;text-align:end;padding:9px 0 5px;border-top:1px solid #ccc">${escH(fmtHoursDecimal(totalHours))}</td></tr>
-        <tr><td style="font-size:14px;font-weight:600;padding:5px 0">${escH(t('totalEarnings'))}</td><td style="font-size:14px;font-weight:700;text-align:end;padding:5px 0;color:#16a34a">₪${totalEarnings.toFixed(0)}</td></tr>
+        ${summaryRows}
+        <tr><td style="font-size:14px;font-weight:700;padding:9px 0 5px">${escH(t('totalHours'))}</td><td style="font-size:14px;font-weight:700;text-align:end;padding:9px 0 5px">${escH(fmtHoursDecimal(m.hours))}</td></tr>
+        <tr><td style="font-size:14px;font-weight:700;padding:5px 0">${escH(t('totalEarnings'))}</td><td style="font-size:14px;font-weight:700;text-align:end;padding:5px 0;color:#16a34a">${money(m.total)}</td></tr>
       </table>
     </div>
-    <div style="font-size:11px;font-weight:700;color:#888;letter-spacing:0.07em;text-transform:uppercase;margin-bottom:8px">${escH(t('monthlySummary'))}</div>
-    ${byDay.length ? dayBlocksHtml : `<div style="color:#888;font-size:13px;padding:12px 0">${escH(t('noSessions'))}</div>`}
+    ${dayBlocksHtml || `<div style="color:#888;font-size:13px;padding:12px 0">${escH(t('noSessions'))}</div>`}
   `;
 
   const canShare = !!navigator.canShare;
