@@ -1,8 +1,7 @@
 // ─── HELPERS ──────────────────────────────────────────────
 // Inline separator markup that replaces the old "·" middots across the UI
 const SEP = '<span class="sep"></span>';
-// For a quoted string inside an HTML attribute such as onclick="f('...')"
-function escQ(s) { return String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function escQ(s) { return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
 function escH(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escId(s) { return s.replace(/[^a-zA-Z0-9]/g, '_'); }
 

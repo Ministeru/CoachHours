@@ -353,7 +353,16 @@ function openAddEventModal() {
       <label class="form-label">${t('eventDays')}</label>
       <div id="dp-container"></div>
     </div>
-    ${timeFieldHtml('ev', '09:00', 480)}
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">${t('startTime')}</label>
+        <input type="time" id="ev-start" value="09:00">
+      </div>
+      <div class="form-group">
+        <label class="form-label">${t('endTime')}</label>
+        <input type="time" id="ev-end" value="17:00">
+      </div>
+    </div>
     <div id="ev-error" class="error-box" style="margin-bottom:8px"></div>
     <button class="btn btn-primary" style="margin-top:4px" onclick="saveNewEvent()">${t('save')}</button>
     <button class="btn btn-secondary" onclick="closeModal()">${t('cancel')}</button>
@@ -1038,7 +1047,16 @@ function openEditEventTimes(eventId) {
   if (!ev || !isAdmin()) return;
   createModal(`
     <div class="sheet-title">${lang==='he'?'שעות האירוע':'Event hours'}</div>
-    ${timeFieldHtml('ev-edit', ev.startTime || '09:00', Math.max(5, timeToMins(ev.endTime || '17:00') - timeToMins(ev.startTime || '09:00')))}
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">${t('startTime')}</label>
+        <input type="time" id="ev-edit-start" value="${ev.startTime || '09:00'}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">${t('endTime')}</label>
+        <input type="time" id="ev-edit-end" value="${ev.endTime || '17:00'}">
+      </div>
+    </div>
     <div id="ev-time-error" class="error-box" style="margin-bottom:8px"></div>
     <button class="btn btn-primary" style="margin-top:4px" onclick="saveEventTimes('${escQ(eventId)}')">${t('save')}</button>
     <button class="btn btn-secondary" onclick="openEvent('${escQ(eventId)}')">${t('cancel')}</button>

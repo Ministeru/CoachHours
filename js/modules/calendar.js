@@ -8,30 +8,26 @@ function sessionsForDate(dateStr) {
   return getCalendarSessions().filter(s => s.date === dateStr);
 }
 
-function syncViewButtons() {
-  ['day','month','plan'].forEach(v => document.getElementById('cvb-'+v)?.classList.toggle('active', v === calView));
-}
-
 function setCalView(view) {
   calView = view;
-  syncViewButtons();
+  ['month','week','day'].forEach(v => {
+    document.getElementById('cvb-'+v)?.classList.toggle('active', v === view);
+  });
   renderCalendar();
 }
 
-// Moving between months lands on today when it is in that month, otherwise on the 1st
-function monthAnchor(offset) {
-  const d = new Date(calDate.getFullYear(), calDate.getMonth()+offset, 1);
-  const now = new Date();
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() ? now : d;
-}
-
-function calStep(dir) {
-  if (calView === 'day') calDate = new Date(calDate.getFullYear(), calDate.getMonth(), calDate.getDate() + 7 * dir);
-  else calDate = monthAnchor(dir);
+function calPrev() {
+  if (calView === 'month') { calDate = new Date(calDate.getFullYear(), calDate.getMonth()-1, 1); }
+  else if (calView === 'week') { calDate = new Date(calDate.getTime() - 7*24*60*60*1000); }
+  else { calDate = new Date(calDate.getTime() - 24*60*60*1000); }
   renderCalendar();
 }
-function calPrev() { calStep(-1); }
-function calNext() { calStep(1); }
+function calNext() {
+  if (calView === 'month') { calDate = new Date(calDate.getFullYear(), calDate.getMonth()+1, 1); }
+  else if (calView === 'week') { calDate = new Date(calDate.getTime() + 7*24*60*60*1000); }
+  else { calDate = new Date(calDate.getTime() + 24*60*60*1000); }
+  renderCalendar();
+}
 
 function renderCalendar() {
   // Show/hide "Today" jump chip
@@ -39,17 +35,23 @@ function renderCalendar() {
   if (todayChip) {
     const today = new Date();
     const todayStr = dateISO(today);
-    const todayInView = calView === 'day' ? dateISO(calDate) === todayStr
-      : calDate.getFullYear() === today.getFullYear() && calDate.getMonth() === today.getMonth();
+    let todayInView = false;
+    if (calView === 'month') {
+      todayInView = calDate.getFullYear() === today.getFullYear() && calDate.getMonth() === today.getMonth();
+    } else if (calView === 'week') {
+      const dow = calDate.getDay();
+      const monday = new Date(calDate.getTime() - ((dow + 6) % 7) * 86400000);
+      const sunday = new Date(monday.getTime() + 6 * 86400000);
+      todayInView = today >= monday && today <= new Date(sunday.getTime() + 86400000 - 1);
+    } else {
+      todayInView = dateISO(calDate) === todayStr;
+    }
     todayChip.style.display = todayInView ? 'none' : '';
     todayChip.textContent = t('today');
   }
-  document.getElementById('cal-add-btn').style.display = isAdmin() && calView !== 'plan' ? '' : 'none';
-  syncViewButtons();
-  renderMonthStats();
   // Render view
   if (calView === 'month') renderMonthView();
-  else if (calView === 'plan') renderPlanView();
+  else if (calView === 'week') renderWeekView();
   else renderDayView();
 }
 
@@ -59,40 +61,9 @@ function calJumpToday() {
 }
 
 
-// Home tiles: earnings so far, next session, and the schedule reminder
-function renderMonthStats() {
-  const el = document.getElementById('cal-stats');
-  if (!el) return;
-  if (calView === 'plan') { el.innerHTML = ''; return; }
-  const m = computeMonth(dateISO(calDate).slice(0, 7));
-  const now = new Date();
-  const today = dateISO(now);
-  const next = [...getCalendarSessions()]
-    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
-    .find(s => !s.cancelled && !isPastSession(s));
-  const nextWhen = next ? (next.date === today ? t('today') : t(DAY_KEYS[parseDate(next.date).getDay()]) + ' ' + parseDate(next.date).getDate() + '/' + (parseDate(next.date).getMonth() + 1)) : '';
-  el.innerHTML = `${planReminderHtml()}
-    ${canMessage() ? `<button class="paste-btn" onclick="openPasteModal()">${t('pasteMessage')}</button>` : ''}
-    <div class="bento">
-      <button class="tile tile-money" onclick="summaryDate=new Date(calDate.getFullYear(),calDate.getMonth(),1);showScreen('summary')">
-        <small>${t('earnedIn')} ${monthName(calDate.getMonth())}</small><strong>${money(m.total)}</strong></button>
-      <div class="tile"><strong>${m.count}</strong><small>${t('sessionsWord')}</small></div>
-      <div class="tile"><strong>${Math.round(m.hours * 10) / 10}</strong><small>${t('totalHours')}</small></div>
-      ${next ? `<button class="tile tile-next" onclick="goToDay('${next.date}')">
-        <small>${t('nextUp')}</small>
-        <span>${escH((next.groupId && groups[next.groupId]?.name) || next.assignedPlayerName || next.name)}</span>
-        <b>${nextWhen}${SEP}<bdi>${next.startTime}</bdi></b></button>` : ''}
-    </div>`;
-}
-
-function selectDay(dateStr) {
-  calDate = parseDate(dateStr);
-  renderCalendar();
-}
-
 function renderMonthView() {
   const year = calDate.getFullYear(), month = calDate.getMonth();
-  const selected = dateISO(calDate);
+  if (isAdmin()) document.getElementById('cal-add-btn').style.display = '';
   document.getElementById('cal-title').textContent = monthName(month) + ' ' + year;
 
   const today = dateISO(new Date());
@@ -123,31 +94,32 @@ function renderMonthView() {
     const dayNum = parseInt(date.split('-')[2]);
     const daysSessions = sessionsForDate(date);
     const isToday = date === today;
-    const chips = daysSessions.slice(0,3).map(s => {
+    const chips = daysSessions.slice(0,2).map(s => {
       const isCancelled = s.cancelled && (s.cancelled.whole || s.cancelled.from || s.cancelled.general);
-      const chipName = isGroupType(s.type)
+      const cls = isCancelled       ? 'month-chip-cancelled'
+                : s.type === 'group'  ? 'month-chip-group'
+                : s.type === 'double' ? 'month-chip-double'
+                : s.type === 'camp'   ? 'month-chip-camp'
+                : 'month-chip-private';
+      const chipName = (s.type === 'group' || s.type === 'camp')
         ? (s.groupId && groups[s.groupId] ? groups[s.groupId].name : s.name)
         : (s.assignedPlayerName || s.name);
-      return `<div class="month-chip${isCancelled?' month-chip-cancelled':''}" style="--c:${typeInfo(s.type).color}">${escH(chipName)}</div>`;
+      return `<div class="month-chip ${cls}">${escH(chipName)}</div>`;
     }).join('');
-    const more = daysSessions.length > 3 ? `<div class="month-more">+${daysSessions.length-3}</div>` : '';
+    const more = daysSessions.length > 2 ? `<div class="month-more">+${daysSessions.length-2}</div>` : '';
+    const addBtn = isAdmin() ? `<button class="month-add-btn" onclick="event.stopPropagation();openSessionModal('${date}',null,null)">+</button>` : '';
     const hasMissingAtt = daysSessions.some(s =>
       isAttendanceType(s) && !(s.cancelled?.whole || s.cancelled?.from || s.cancelled?.general) && !s.attendance && isPastSession(s));
-    return `<div class="month-day${otherMonth?' other-month':''}${isToday?' today':''}${date===selected?' selected':''}${hasMissingAtt?' has-missing-att':''}" role="button" tabindex="0" onclick="selectDay('${date}')" onkeydown="if(event.key==='Enter')selectDay('${date}')">
+    return `<div class="month-day${otherMonth?' other-month':''}${isToday?' today':''}${hasMissingAtt?' has-missing-att':''}" onclick="goToDay('${date}')">
       <div class="month-day-num">${dayNum}</div>
-      <div class="month-chips">${chips}${more}</div>
+      ${chips}${more}${addBtn}
     </div>`;
   }).join('');
 
-  const dayList = [...sessionsForDate(selected)].sort((a,b) => a.startTime.localeCompare(b.startTime));
   document.getElementById('cal-body').innerHTML = `
     <div class="month-grid">
       ${dayHeaders}
       ${cells}
-    </div>
-    <div class="agenda">
-      <div class="agenda-head">${t(DAY_KEYS[calDate.getDay()])} ${calDate.getDate()} ${monthName(calDate.getMonth())}</div>
-      ${dayList.map(sessionCardHtml).join('') || `<div class="empty">${t('noSessions')}</div>`}
     </div>
   `;
 }
@@ -157,59 +129,94 @@ function goToDay(dateStr) {
   setCalView('day');
 }
 
-// Day view: the week across the top, the chosen day as a timeline
-function renderDayView() {
-  const dateStr = dateISO(calDate);
+function renderWeekView() {
+  if (isAdmin()) document.getElementById('cal-add-btn').style.display = '';
+  // Get Monday of the week containing calDate
+  const dow = calDate.getDay(); // 0=Sun
+  const monday = new Date(calDate.getTime() - ((dow + 6) % 7) * 24*60*60*1000); // start from Monday
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday.getTime() + i*24*60*60*1000);
+    days.push(d);
+  }
+  const startStr = days[0].getDate() + ' ' + t(MONTH_NAMES[days[0].getMonth()].replace('Short',''));
+  const endStr   = days[6].getDate() + ' ' + monthName(days[6].getMonth()) + ' ' + days[6].getFullYear();
+  document.getElementById('cal-title').textContent = startStr + ' – ' + endStr;
+
   const today = dateISO(new Date());
-  document.getElementById('cal-title').textContent = calDate.getDate() + ' ' + monthName(calDate.getMonth()) + ' ' + calDate.getFullYear();
-
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(calDate.getFullYear(), calDate.getMonth(), calDate.getDate() - calDate.getDay() + i);
-    const iso = dateISO(d);
-    const list = sessionsForDate(iso);
-    const missing = list.some(s => isAttendanceType(s) && !s.cancelled && !s.attendance && isPastSession(s));
-    return `<button class="day-pill${iso === dateStr ? ' on' : ''}${iso === today ? ' today' : ''}${missing ? ' missing' : ''}" onclick="selectDay('${iso}')">
-      <small>${t(DAY_KEYS[i])}</small><strong>${d.getDate()}</strong>
-      <span class="pill-dots">${list.slice(0, 4).map(s => `<i style="background:${typeInfo(s.type).color}"></i>`).join('')}</span></button>`;
-  }).join('');
-
-  const daySessions = [...sessionsForDate(dateStr)].sort((a, b) => a.startTime.localeCompare(b.startTime));
-  const timeline = daySessions.map(s => `<div class="line">
-      <div class="line-time" dir="ltr">${s.startTime}<small>${s.endTime}</small></div>
-      <div class="line-card">${sessionCardHtml(s)}</div>
-    </div>`).join('');
-
-  const tools = isAdmin() && daySessions.length ? `<div class="day-tools">
-      <button class="mini-btn" onclick="openShiftDayModal('${dateStr}')">⏱ ${t('shiftDay')}</button>
-      <button class="mini-btn" onclick="openMoveDayModal('${dateStr}')">📅 ${t('moveDay')}</button>
-    </div>` : '';
-
-  document.getElementById('cal-body').innerHTML = `
-    <div class="week-strip">${week}</div>
-    <div class="timeline">${timeline || `<div class="card"><div class="empty">${t('noSessions')}</div></div>`}</div>
-    ${tools}`;
+  let html = '';
+  days.forEach(d => {
+    const dateStr = dateISO(d);
+    const dayLabel = t(DAY_KEYS[d.getDay()]) + ' ' + d.getDate() + '/' + (d.getMonth()+1);
+    const isToday = dateStr === today;
+    const daySessions = sessionsForDate(dateStr);
+    const addBtn = isAdmin() ? `<button onclick="openSessionModal('${dateStr}',null,null)" style="background:none;border:none;color:var(--text3);font-size:18px;cursor:pointer;line-height:1;padding:0 4px">+</button>` : '';
+    const weekMissingAtt = daySessions.some(s =>
+      isAttendanceType(s) && !(s.cancelled?.whole || s.cancelled?.from || s.cancelled?.general) && !s.attendance && isPastSession(s));
+    const missingDot = weekMissingAtt ? `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--orange);margin-inline-start:6px;vertical-align:middle;flex-shrink:0"></span>` : '';
+    html += `<div class="week-day-block">
+      <div class="week-day-header${isToday?' today':''}">
+        <span>${dayLabel}${missingDot}</span>${addBtn}
+      </div>`;
+    if (!daySessions.length) {
+      html += `<div style="font-size:11px;color:var(--text3);padding:4px 0 6px">${t('noSessions')}</div>`;
+    } else {
+      daySessions.forEach(s => { html += sessionCardHtml(s); });
+    }
+    html += '</div>';
+  });
+  document.getElementById('cal-body').innerHTML = html;
 }
 
-function toggleBig(id) {
-  const s = sessions.find(x => x.id === id);
-  if (!s || !requireAuth()) return;
-  db.collection('sessions').doc(id).update({ big: !isBigGroup(s) });
-  logActivity('GROUP_SIZE', s.date);
+function renderDayView() {
+  document.getElementById('cal-add-btn').style.display = 'none'; // day view has its own add button
+  const dateStr = dateISO(calDate);
+  const dow = calDate.getDay();
+  const dayLabel = t(DAY_KEYS[dow]) + ', ' + calDate.getDate() + ' ' + monthName(calDate.getMonth()) + ' ' + calDate.getFullYear();
+  document.getElementById('cal-title').textContent = dayLabel;
+
+  const daySessions = sessionsForDate(dateStr);
+  const addBtn   = isAdmin() ? `<button onclick="openSessionModal('${dateStr}',null,null)" style="background:var(--bg3);border:0.5px solid var(--border);border-radius:20px;padding:6px 16px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;font-family:inherit">+ ${t('addSession').replace('+ ','')}</button>` : '';
+  const shiftBtn = isAdmin() ? `<button onclick="openShiftDayModal('${dateStr}')" style="background:var(--bg3);border:0.5px solid var(--border);border-radius:20px;padding:6px 14px;font-size:13px;font-weight:600;color:var(--text2);cursor:pointer;font-family:inherit">⏱ ${lang==='he'?'הזז':'Shift'}</button>` : '';
+  const moveBtn  = isAdmin() ? `<button onclick="openMoveDayModal('${dateStr}')" style="background:var(--bg3);border:0.5px solid var(--border);border-radius:20px;padding:6px 14px;font-size:13px;font-weight:600;color:var(--text2);cursor:pointer;font-family:inherit">📅 ${lang==='he'?'העבר':'Move'}</button>` : '';
+
+  let html = isAdmin() ? `<div style="padding:0 16px 12px;display:flex;justify-content:flex-end;gap:8px">${shiftBtn}${moveBtn}${addBtn}</div>` : '';
+
+  if (!daySessions.length) {
+    html += `<div class="card"><div class="empty">${t('noSessions')}</div></div>`;
+  } else {
+    // Sort by startTime
+    const sorted = [...daySessions].sort((a,b) => a.startTime.localeCompare(b.startTime));
+    html += '<div style="padding:0 16px">';
+    sorted.forEach(s => { html += sessionCardHtml(s, true); });
+    html += '</div>';
+  }
+  document.getElementById('cal-body').innerHTML = html;
 }
 
 function sessionCardHtml(s) {
   const isCancelled = s.cancelled && (s.cancelled.whole || s.cancelled.from || s.cancelled.general);
-  const color = typeInfo(s.type).color;
+  const typeClass = s.type === 'group' ? 'group' : s.type === 'double' ? 'double' : s.type === 'camp' ? 'camp' : 'private';
   const cancelClass = isCancelled ? ' cancelled' : '';
   const coachName = allCoaches.find(c => c.id === s.assignedCoachId)?.username || '';
   const groupName = s.groupId && groups[s.groupId] ? groups[s.groupId].name : '';
   const playerName = s.assignedPlayerName || '';
 
-  const typeBadge = `<span class="type-badge">${t(s.type)}</span>`;
-  const bits = [];
-  if (coachName && s.assignedCoachId !== currentUser?.id) bits.push(escH(coachName));
-  if (s.notes) bits.push(escH(s.notes));
-  const infoRows = `<div class="session-card-meta"><bdi>${s.startTime} - ${s.endTime}</bdi>${bits.length ? SEP + bits.join(SEP) : ''}</div>`;
+  // Type badge — color matches the session card / summary palette per type
+  const badgeStyle = {
+    group:   'background:rgba(96,165,250,0.2);color:var(--blue)',
+    double:  'background:rgba(167,139,250,0.2);color:#a78bfa',
+    camp:    'background:rgba(251,146,60,0.2);color:var(--orange)',
+    private: 'background:rgba(34,197,94,0.2);color:var(--green)',
+  }[s.type] || 'background:rgba(34,197,94,0.2);color:var(--green)';
+  const typeBadge = `<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:10px;margin-inline-start:6px;${badgeStyle}">${t(s.type)}</span>`;
+
+  // Info rows
+  let infoRows = `<div class="session-card-meta" style="margin-top:5px">⏱ ${s.startTime} – ${s.endTime}</div>`;
+  if (coachName) infoRows += `<div class="session-card-meta">👤 ${escH(coachName)}</div>`;
+  if (groupName) infoRows += `<div class="session-card-meta">👥 ${escH(groupName)}</div>`;
+  if (playerName) infoRows += `<div class="session-card-meta">🎯 ${escH(playerName)}</div>`;
+  if (s.notes) infoRows += `<div class="session-card-meta" style="font-style:italic;color:var(--text3)">📝 ${escH(s.notes)}</div>`;
 
   let cancelBadge = '';
   if (isCancelled) {
@@ -217,14 +224,8 @@ function sessionCardHtml(s) {
     if (s.cancelled.general) { reason = t('cancelGeneral'); icon = '🚫'; }
     else if (s.cancelled.whole) { reason = t('rainWhole'); icon = '🌧'; }
     else { reason = `${t('rainFrom')} ${s.cancelled.from}`; icon = '🌧'; }
-    cancelBadge = sessionStatus(s) === 'rainPaid'
-      ? `<div class="session-card-cancelled-badge paid">🌧 ${t('rainPaid')}</div>`
-      : `<div class="session-card-cancelled-badge">${icon} ${reason}</div>`;
+    cancelBadge = `<div class="session-card-cancelled-badge">${icon} ${t('cancelled')} — ${reason}</div>`;
   }
-
-  const quickRain = isAdmin() && s.date <= dateISO(new Date()) && !s.cancelled?.general
-    ? `<button class="mini-btn" onclick="event.stopPropagation();quickRain('${escQ(s.id)}')">${isCancelled ? t('undoRain') : '🌧 ' + t('rainBtn')}</button>` : '';
-  const mine = !s.assignedCoachId || s.assignedCoachId === currentUser?.id || !!viewingUserId;
 
   let attBtn = '';
   if (isAttendanceType(s) && !isCancelled && (isAttendanceOpen(s) || isAdmin())) {
@@ -241,35 +242,23 @@ function sessionCardHtml(s) {
 
   const clickHandler = isAdmin() ? `onclick="openSessionModal('${s.date}','${s.startTime}','${escQ(s.id)}')"` : '';
   const slotTaken = sessions.some(x => x.date === s.date && x.id !== s.id && x.startTime === s.endTime);
-  const nextBtn = (isAdmin() && !slotTaken) ? `<button class="mini-btn" onclick="event.stopPropagation();openSessionModal('${escQ(s.date)}','${escQ(s.endTime)}',null)">${t('nextSessionFrom')} ${s.endTime}</button>` : '';
+  const nextBtn = (isAdmin() && !slotTaken) ? `<button style="margin-top:6px;padding:4px 10px;background:var(--bg3);border:0.5px solid var(--border);border-radius:var(--radius-sm);font-size:11px;color:var(--text2);cursor:pointer;font-family:inherit" onclick="event.stopPropagation();openSessionModal('${escQ(s.date)}','${escQ(s.endTime)}',null)">${t('nextSessionFrom')} ${s.endTime}</button>` : '';
 
-  const cardTitle = isGroupType(s.type)
+  const cardTitle = (s.type === 'group' || s.type === 'camp')
     ? (groupName || s.name)
     : (playerName || s.name);
 
-  return `<div class="session-card${cancelClass}" ${clickHandler} style="--c:${color}">
-    <div class="session-card-top">
-      <div class="session-card-name">${escH(cardTitle)}</div>
-      ${mine ? `<div class="session-card-pay">${money(sessionPay(s))}</div>` : ''}
+  return `<div class="session-card ${typeClass}${cancelClass}" ${clickHandler} style="margin-bottom:8px">
+    <div style="display:flex;align-items:center">
+      <div class="session-card-name" style="flex:1">${escH(cardTitle)}</div>${typeBadge}
     </div>
-    ${typeBadge}
     ${infoRows}
     ${cancelBadge}
     ${attBtn}
-    ${s.type === 'group' && isContractDate(s.date) ? `<button class="size-btn${isBigGroup(s) ? ' on' : ''}" aria-pressed="${isBigGroup(s)}" onclick="event.stopPropagation();toggleBig('${escQ(s.id)}')">${isBigGroup(s) ? t('sizeBig') : t('sizeSmall')}</button>` : ''}
-      <div class="session-card-actions">${quickRain}${nextBtn}</div>
+    ${nextBtn}
   </div>`;
 }
 
-async function quickRain(sessionId) {
-  const s = sessions.find(x => x.id === sessionId);
-  if (!s || !isAdmin()) return;
-  const patch = { cancelled: s.cancelled ? false : { whole: true, from: null, reason: 'rain' } };
-  // Freeze the head count so a rain-paid session keeps its rate
-  if (s.type === 'group' && s.big == null && isContractDate(s.date)) patch.big = defaultBig(s);
-  await updateSession(sessionId, patch);
-  logActivity(s.cancelled ? 'UNDO_CANCEL' : 'RAIN_CANCEL', s.name);
-}
 // ─── ATTENDANCE ────────────────────────────────────────────
 function isPastSession(s) {
   const now = new Date();
@@ -386,9 +375,7 @@ async function saveAttendance(sessionId) {
     .filter(Boolean);
   const now = new Date();
   const savedAt = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
-  const patch = { attendance: { present, savedAt } };
-  if (s.type === 'group' && s.big == null && isContractDate(s.date)) patch.big = defaultBig(s);
-  await updateSession(sessionId, patch);
+  await updateSession(sessionId, { attendance: { present, savedAt } });
   closeModal();
   logActivity('SAVE_ATTENDANCE', sessionId);
 }
@@ -446,8 +433,7 @@ function openMoveDayModal(dateStr) {
     <div class="sheet-title">${lang==='he'?'העבר יום לתאריך אחר':'Move day to another date'}</div>
     <div class="form-group">
       <label class="form-label">${t('date')}</label>
-      <div class="day-strip" id="move-day-target-pick-strip"></div><div id="move-day-target-pick" hidden></div>
-      <button type="button" class="link-btn" onclick="toggleMonthPicker('move-day-target-pick')">${t('fullCalendar')}</button>
+      <input type="date" id="move-day-target" value="${dateStr}">
     </div>
     <div id="move-day-warning" style="display:none;color:var(--orange);font-size:13px;margin-bottom:10px">
       ${lang==='he'?'לתאריך הנבחר כבר יש אימונים.':'Target date already has sessions.'}
@@ -456,16 +442,15 @@ function openMoveDayModal(dateStr) {
       ${lang==='he'?'העבר':'Move'}
     </button>
     <button id="move-day-force-btn" class="btn" style="display:none;background:var(--orange);color:#fff;margin-top:4px"
-      onclick="_executeMoveDay('${dateStr}',dpGetDates('move-day-target-pick')[0])">
+      onclick="_executeMoveDay('${dateStr}',document.getElementById('move-day-target').value)">
       ${lang==='he'?'העבר בכל זאת':'Proceed anyway'}
     </button>
     <button class="btn btn-secondary" onclick="closeModal()">${t('cancel')}</button>
   `);
-  pickDay('move-day-target-pick', dateStr);
 }
 
 function confirmMoveDayTo(sourceDateStr) {
-  const targetDateStr = dpGetDates('move-day-target-pick')[0];
+  const targetDateStr = document.getElementById('move-day-target')?.value;
   if (!targetDateStr || targetDateStr === sourceDateStr) return;
   const targetSessions = sessionsForDate(targetDateStr);
   if (targetSessions.length > 0) {
@@ -496,6 +481,9 @@ function goToCalendarDay(dateStr) {
   calDate = parseDate(dateStr);
   calView = 'day';
   showScreen('calendar');
+  ['month','week','day'].forEach(v =>
+    document.getElementById('cvb-'+v)?.classList.toggle('active', v === 'day')
+  );
 }
 
 function openSummarySession(sessionId) {

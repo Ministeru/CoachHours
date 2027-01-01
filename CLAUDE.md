@@ -222,15 +222,3 @@ When modifying `index.html`, verify:
 4. Any new auth-sensitive function logs to `logActivity()`.
 5. Never hardcode credentials, hashes, or secrets in source (repo is public).
 6. The `firebaseConfig` API key is safe to be public — it is locked down by Firestore rules and authorized domains.
-
-
----
-
-## Pay rules and contract (2027)
-
-- `js/modules/pay.js` is the only place money is calculated (`computeMonth()`). Contract rates apply to the signed-in coach from 2027-01-01 (`settings.contractOn`, default on for admin); earlier dates use the old rates.
-- `session.big` records "more than 4 players" (the higher group rate), set by a button; unset falls back to the group roster, or the last answer for the same name (`isBigGroup()`). Bonuses live in `/users/{uid}/data/ch_bonuses`.
-- `js/modules/contract.js` stores the contract pages in `/users/{uid}/data/ch_contract*`. Never commit the contract to this repo.
-- `js/modules/picker.js` holds the day strip, time picker and light/dark theme; use `timeFieldHtml()` and `pickDay()` instead of native time/date inputs.
-- `js/modules/plan.js` is the monthly schedule: the weekly pattern is derived from sessions (no new collection) and copying a month writes ordinary sessions.
-- `js/modules/clients.js`: private clients in `/users/{uid}/data/ch_clients` (phone numbers, never commit any), WhatsApp click-to-chat messages (the coach presses send) and on-device reading of pasted messages.

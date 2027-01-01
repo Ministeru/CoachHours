@@ -9,120 +9,148 @@ function openSessionModal(date, time, sessionId, presetGroupId) {
   // Reset modal state vars to match current session (or defaults for new)
   _sessionType = s?.type || (presetGroupId ? 'group' : 'private');
   _recurringFreq = 'none';
+  _activeDuration = 60;
   _rainMode = s?.cancelled ? (s.cancelled.general ? 'general' : s.cancelled.whole ? 'whole' : s.cancelled.from ? 'from' : 'none') : 'none';
 
-  const start = s?.startTime || time || usualTimes()[0] || '16:00';
-  const mins = s ? Math.max(5, scheduledMinutes(s)) : typeInfo(_sessionType).unit;
-  const groupId = s?.groupId || presetGroupId || '';
-  const player = s?.assignedPlayerName || '';
+  const defaultDate = date || dateISO(calDate);
+  const defaultStart = time || '09:00';
+  const defaultEnd   = time ? addMins(time, 60) : '10:00';
 
   const coachOptions = allCoaches.map(c =>
     `<option value="${c.id}" ${s?.assignedCoachId===c.id?'selected':''}>${escH(c.username)}</option>`
   ).join('');
-  const who = (field, value, label, on) =>
-    `<button type="button" class="tp-chip${on?' on':''}" data-value="${escH(value)}" onclick="pickWho('${field}',this)">${escH(label)}</button>`;
+
+  const groupOptions = Object.values(groups).map(g =>
+    `<option value="${g.id}" ${(s?.groupId===g.id || (!s && presetGroupId===g.id))?'selected':''}>${escH(g.name)}</option>`
+  ).join('');
+
+  const recurringFreq = s?.recurring?.freq || 'none';
+  const recurringUntil = s?.recurring?.until || '';
 
   let rainSection = '';
   if (s) {
-    const chip = (mode, label) => `<button type="button" class="chip${_rainMode===mode?' active':''}" id="rain-${mode}" onclick="setRainCancel('${mode}')">${t(label)}</button>`;
-    const froms = [];
-    for (let m = timeToMins(s.startTime) + 15; m < timeToMins(s.endTime); m += 15) froms.push(addMins('00:00', m));
-    const from = s.cancelled?.from || froms[0] || s.startTime;
+    const isGeneral = s.cancelled?.general;
+    const isWhole   = s.cancelled?.whole;
+    const isFrom    = s.cancelled?.from;
+    const isActive  = !isGeneral && !isWhole && !isFrom;
     rainSection = `<div class="form-group">
-      <div class="tp-label">${t('rainCancel')}</div>
-      <div class="chip-group">${chip('none','uncancel')}${chip('general','cancelGeneral')}${chip('whole','rainWhole')}${chip('from','rainFrom')}</div>
-      <div id="rain-from-row" style="margin-top:8px;display:${_rainMode==='from'?'':'none'}">
-        <div class="tp-row" dir="ltr">${[...new Set([...froms, from])].sort().map(x =>
-          `<button type="button" class="tp-chip${x===from?' on':''}" data-value="${x}" onclick="pickWho('rain-from-time',this)">${x}</button>`).join('')}</div>
-        <input type="hidden" id="rain-from-time" value="${from}">
+      <label class="form-label">${t('rainCancel')}</label>
+      <div class="chip-group">
+        <button class="chip${isActive?' active':''}" id="rain-none" onclick="setRainCancel('none')">${t('uncancel')}</button>
+        <button class="chip${isGeneral?' active':''}" id="rain-general" onclick="setRainCancel('general')">${t('cancelGeneral')}</button>
+        <button class="chip${isWhole?' active':''}" id="rain-whole" onclick="setRainCancel('whole')">${t('rainWhole')}</button>
+        <button class="chip${isFrom?' active':''}" id="rain-from" onclick="setRainCancel('from')">${t('rainFrom')}</button>
+      </div>
+      <div id="rain-from-row" style="margin-top:8px;display:${isFrom?'':'none'}">
+        <input type="time" id="rain-from-time" value="${s.cancelled?.from||''}">
       </div>
     </div>`;
   }
 
+  // Build player options from the saved roster
+  const allPlayerOpts = getAllPlayers().map(name =>
+    `<option value="${escH(name)}" ${s?.assignedPlayerName===name?'selected':''}>${escH(name)}</option>`
+  ).join('');
+
+  const deleteBtn = s ? `<button class="btn btn-danger" style="margin-top:4px" onclick="confirmDeleteSession('${s.id}')">${t('deleteSession')}</button>` : '';
+  const copyBtn   = s ? `<button class="btn btn-secondary" style="margin-top:4px" onclick="_toggleCopyPanel()">${lang==='he'?'העתק לתאריכים':'Copy to dates'}</button>
+    <div id="sm-copy-panel" style="display:none;margin-top:4px">
+      <div id="sm-copy-picker"></div>
+      <button class="btn btn-primary" style="margin-top:8px" onclick="_confirmCopySession('${escQ(s.id)}')">${lang==='he'?'העתק':'Copy'}</button>
+    </div>` : '';
+
   createModal(`
     <div class="sheet-title">${s ? t('editSession') : t('newSession')}</div>
 
-    <div class="tp-row type-row">
-      ${SESSION_TYPES.map(x => `<button type="button" class="tp-chip type-chip${_sessionType===x.id?' on':''}" style="--c:${x.color}" id="sm-type-${x.id}" onclick="setSessionType('${x.id}')">${t(x.id)}</button>`).join('')}
+    <div class="form-group">
+      <label class="form-label">${t('date')}</label>
+      <div id="sm-date-picker"></div>
     </div>
 
-    <div class="tp-label">${t('sessionName')}</div>
-    <input type="text" id="sm-name" value="${s?escH(s.name):''}" placeholder="${lang==='he'?'שם, או בחר למטה':'Type a name, or pick below'}">
-    <div class="who names">${usedNames().map(n => `<button type="button" class="tp-chip" data-value="${escH(n)}" onclick="document.getElementById('sm-name').value=this.dataset.value">${escH(n)}</button>`).join('')}</div>
-
-    <div id="sm-group-row" style="display:${isGroupType(_sessionType)?'':'none'}">
-      <div class="tp-label">${t('selectGroup')}</div>
-      <div class="who">${Object.values(groups).map(g => who('sm-group', g.id, g.name, g.id===groupId)).join('')}</div>
-      <input type="hidden" id="sm-group" value="${escH(groupId)}">
-    </div>
-
-    <div id="sm-player-row" style="display:${isPlayerType(_sessionType)?'':'none'}">
-      <div class="tp-label">${t('playerLabel')}</div>
-      <div class="who">${getAllPlayers().map(n => who('sm-player', n, n, n===player)).join('')}</div>
-      <input type="hidden" id="sm-player" value="${escH(player)}">
-    </div>
-
-    <div id="sm-big-row" style="display:${_sessionType==='group'?'':'none'}">
-      <div class="tp-label">${t('groupSize')}</div>
-      <div class="tp-row">
-        ${[['0','sizeSmall'],['1','sizeBig']].map(([v,k]) => `<button type="button" class="tp-chip${((s?.big ?? defaultBig({ groupId, name: s?.name, date: s?.date || date || dateISO(calDate) }))?'1':'0')===v?' on':''}" data-value="${v}" onclick="pickWho('sm-big',this)">${t(k)}</button>`).join('')}
+    <div class="form-group">
+      <label class="form-label">${t('sessionType')}</label>
+      <div class="chip-group">
+        <button class="chip${_sessionType==='private'?' active':''}" id="sm-type-private" onclick="setSessionType('private')">${t('private')}</button>
+        <button class="chip${_sessionType==='group'?' active':''}" id="sm-type-group" onclick="setSessionType('group')">${t('group')}</button>
+        <button class="chip${_sessionType==='double'?' active':''}" id="sm-type-double" onclick="setSessionType('double')">${t('double')}</button>
+        <button class="chip${_sessionType==='camp'?' active':''}" id="sm-type-camp" onclick="setSessionType('camp')">${t('camp')}</button>
       </div>
-      <input type="hidden" id="sm-big" value="${s?.big == null ? '' : s.big ? '1' : '0'}">
     </div>
 
-    <div class="tp-label tp-label-row">${t('date')}<button type="button" class="link-btn" onclick="toggleMonthPicker('sm-date')">${t('fullCalendar')}</button></div>
-    <div class="day-strip" id="sm-date-strip"></div>
-    <div id="sm-date" hidden></div>
+    <div class="form-group" id="sm-group-row" style="display:${(_sessionType==='group'||_sessionType==='camp')?'':'none'}">
+      <label class="form-label">${t('selectGroup')}</label>
+      <select id="sm-group" onchange="onGroupChange(this.value)">
+        <option value="">${t('selectGroup')}</option>${groupOptions}
+      </select>
+    </div>
 
-    ${timeFieldHtml('sm', start, mins)}
+    <div class="form-group" id="sm-player-row" style="display:${(_sessionType==='private'||_sessionType==='double')?'':'none'}">
+      <label class="form-label">${t('playerLabel')}</label>
+      <select id="sm-player">
+        <option value="">${t('playerPlaceholder')}</option>
+        ${allPlayerOpts}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">${t('sessionName')} <span style="font-weight:400;color:var(--text3)">(${lang==='he'?'אופציונלי':'optional'})</span></label>
+      <input type="text" id="sm-name" value="${s?escH(s.name):''}" placeholder="${lang==='he'?'אוטומטי מהשחקן/קבוצה':'Auto-filled from player / group'}">
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">${t('notes')}</label>
+      <textarea id="sm-notes" placeholder="${t('notes')}" style="width:100%;background:var(--bg3);border:0.5px solid var(--border);border-radius:var(--radius-sm);padding:9px 12px;font-size:14px;color:var(--text);font-family:inherit;resize:vertical;min-height:56px">${s?escH(s.notes||''):''}</textarea>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">${t('startTime')}</label>
+        <input type="time" id="sm-start" value="${s?s.startTime:defaultStart}" oninput="updateEndByDuration()">
+      </div>
+      <div class="form-group">
+        <label class="form-label">${t('endTime')}</label>
+        <input type="time" id="sm-end" value="${s?s.endTime:defaultEnd}" oninput="document.getElementById('sm-time-error').style.display='none'">
+      </div>
+    </div>
     <div id="sm-time-error" class="error-box" style="margin-bottom:8px"></div>
-    ${rainSection}
 
-    <details class="more">
-      <summary>${t('moreOptions')}</summary>
+    ${!s ? `<div class="form-group">
+      <label class="form-label">${t('duration')}</label>
+      <div class="chip-group" id="duration-chips">
+        <button class="chip" id="dur-45" onclick="setDuration(45)">45${t('min')}</button>
+        <button class="chip active" id="dur-60" onclick="setDuration(60)">1${t('hr')}</button>
+        <button class="chip" id="dur-90" onclick="setDuration(90)">1${t('hr')} 30${t('min')}</button>
+      </div>
+    </div>` : ''}
 
-      <div class="form-group">
-        <label class="form-label">${t('notes')}</label>
-        <textarea id="sm-notes" rows="2">${s?escH(s.notes||''):''}</textarea>
-      </div>
-      <div class="form-group">
-        <label class="form-label">${t('assignCoach')}</label>
-        <select id="sm-coach"><option value="">${t('selectCoach')}</option>${coachOptions}</select>
-      </div>
-      ${!s ? `<div class="form-group">
-        <label class="form-label">${t('recurring')}</label>
-        <div class="chip-group">
-          <button type="button" class="chip active" id="rec-none" onclick="setRecurring('none')">${t('recurringNone')}</button>
-          <button type="button" class="chip" id="rec-weekly" onclick="setRecurring('weekly')">${t('recurringWeekly')}</button>
-          <button type="button" class="chip" id="rec-biweekly" onclick="setRecurring('biweekly')">${t('recurringBiweekly')}</button>
-          <button type="button" class="chip" id="rec-monthly" onclick="setRecurring('monthly')">${t('recurringMonthly')}</button>
-        </div>
-        <div id="rec-until-row" style="display:none;margin-top:8px">
-          <label class="form-label">${t('until')}</label>
-          <div id="sm-until-picker"></div>
-        </div>
-      </div>` : `
-      <button type="button" class="btn btn-secondary" onclick="_toggleCopyPanel()">${lang==='he'?'העתק לתאריכים':'Copy to dates'}</button>
-      <div id="sm-copy-panel" style="display:none;margin-top:8px">
-        <div id="sm-copy-picker"></div>
-        <button type="button" class="btn btn-primary" onclick="_confirmCopySession('${escQ(s.id)}')">${lang==='he'?'העתק':'Copy'}</button>
-      </div>
-      <button type="button" class="btn btn-danger" onclick="confirmDeleteSession('${escQ(s.id)}')">${t('deleteSession')}</button>`}
-    </details>
-
-    <div class="sheet-foot">
-      <button class="btn btn-primary" onclick="saveSessionModal()">${t('save')}</button>
-      <button class="btn btn-secondary" onclick="closeModal()">${t('cancel')}</button>
+    <div class="form-group">
+      <label class="form-label">${t('assignCoach')}</label>
+      <select id="sm-coach"><option value="">${t('selectCoach')}</option>${coachOptions}</select>
     </div>
+
+    ${!s ? `<div class="form-group">
+      <label class="form-label">${t('recurring')}</label>
+      <div class="chip-group">
+        <button class="chip active" id="rec-none" onclick="setRecurring('none')">${t('recurringNone')}</button>
+        <button class="chip" id="rec-weekly" onclick="setRecurring('weekly')">${t('recurringWeekly')}</button>
+        <button class="chip" id="rec-biweekly" onclick="setRecurring('biweekly')">${t('recurringBiweekly')}</button>
+        <button class="chip" id="rec-monthly" onclick="setRecurring('monthly')">${t('recurringMonthly')}</button>
+      </div>
+      <div id="rec-until-row" style="display:none;margin-top:8px">
+        <label class="form-label">${t('until')}</label>
+        <div id="sm-until-picker"></div>
+      </div>
+    </div>` : ''}
+    ${rainSection}
+    <button class="btn btn-primary" style="margin-top:4px" onclick="saveSessionModal()">${t('save')}</button>
+    ${deleteBtn}
+    ${copyBtn}
+    <button class="btn btn-secondary" onclick="closeModal()">${t('cancel')}</button>
   `);
 
-  pickDay('sm-date', s ? s.date : date || dateISO(calDate));
-}
-
-function pickWho(field, btn) {
-  btn.parentElement.querySelectorAll('.tp-chip').forEach(b => b.classList.toggle('on', b === btn));
-  document.getElementById(field).value = btn.dataset.value;
-  if (field === 'sm-group') onGroupChange(btn.dataset.value);
+  // Custom date picker replaces the native date input
+  dpInit('sm-date-picker', [s ? s.date : defaultDate], { single: true });
+  dpRender('sm-date-picker');
 }
 
 function getAllPlayers() {
@@ -137,9 +165,6 @@ function onGroupChange(groupId) {
   if (!g) return;
   const nameEl = document.getElementById('sm-name');
   if (nameEl) nameEl.value = g.name;
-  // A different group starts from its own roster size
-  document.getElementById('sm-big').value = '';
-  document.querySelectorAll('#sm-big-row .tp-chip').forEach(b => b.classList.toggle('on', b.dataset.value === (defaultBig({ groupId }) ? '1' : '0')));
 }
 
 let _sessionType = 'private';
@@ -148,15 +173,15 @@ let _rainMode = 'none';
 
 function setSessionType(type) {
   _sessionType = type;
-  SESSION_TYPES.forEach(x => {
-    document.getElementById('sm-type-'+x.id)?.classList.toggle('on', x.id===type);
+  ['private','group','double','camp'].forEach(tp => {
+    document.getElementById('sm-type-'+tp)?.classList.toggle('active', tp===type);
   });
-  document.getElementById('sm-group-row').style.display  = isGroupType(type)  ? '' : 'none';
-  document.getElementById('sm-player-row').style.display = isPlayerType(type) ? '' : 'none';
-  document.getElementById('sm-big-row').style.display    = type === 'group'   ? '' : 'none';
-  // New sessions start at the length the rate is written for
-  if (!_modalSession) tpSet('sm', { mins: typeInfo(type).unit });
+  const isGroupType   = type === 'group' || type === 'camp';
+  const isPrivateType = type === 'private' || type === 'double';
+  document.getElementById('sm-group-row').style.display  = isGroupType   ? '' : 'none';
+  document.getElementById('sm-player-row').style.display = isPrivateType ? '' : 'none';
 }
+
 function setRecurring(freq) {
   _recurringFreq = freq;
   ['none','weekly','biweekly','monthly'].forEach(f => {
@@ -182,11 +207,26 @@ function setRainCancel(mode) {
   });
 }
 
+let _activeDuration = 60;
+function setDuration(mins) {
+  _activeDuration = mins;
+  [45,60,90].forEach(d => document.getElementById('dur-'+d)?.classList.toggle('active', d===mins));
+  const start = document.getElementById('sm-start')?.value;
+  if (start) document.getElementById('sm-end').value = addMins(start, mins);
+}
+
+function updateEndByDuration() {
+  const start = document.getElementById('sm-start')?.value;
+  if (start && document.getElementById('dur-60')) {
+    document.getElementById('sm-end').value = addMins(start, _activeDuration);
+  }
+}
+
 async function saveSessionModal() {
   let name    = document.getElementById('sm-name')?.value.trim();
   const start = document.getElementById('sm-start')?.value;
   const end   = document.getElementById('sm-end')?.value;
-  const date  = dpGetDates('sm-date')[0];
+  const date  = dpGetDates('sm-date-picker')[0];
   const coach  = document.getElementById('sm-coach')?.value || null;
   const grp    = document.getElementById('sm-group')?.value || null;
   const player = document.getElementById('sm-player')?.value.trim() || null;
@@ -195,8 +235,8 @@ async function saveSessionModal() {
 
   // Auto-fill name from group or player if left blank
   if (!name) {
-    if (isGroupType(type) && grp) name = groups[grp]?.name || '';
-    else if (isPlayerType(type)) name = player || '';
+    if ((type === 'group' || type === 'camp') && grp) name = groups[grp]?.name || '';
+    else if (type === 'private' || type === 'double') name = player || '';
     if (!name) name = t(type); // final fallback: "Private", "Group", etc.
   }
 
@@ -209,22 +249,18 @@ async function saveSessionModal() {
   }
   if (timeErrEl) timeErrEl.style.display = 'none';
 
-  const bigRaw = document.getElementById('sm-big').value;
-  const big = type === 'group' && bigRaw !== '' ? bigRaw === '1' : null;
-
   const base = {
-    big,
     name, startTime: start, endTime: end, date, notes,
     type, assignedCoachId: coach || null,
-    groupId: isGroupType(type) ? grp : null,
-    assignedPlayerName: isPlayerType(type) ? player : null,
+    groupId: (type==='group' || type==='camp') ? grp : null,
+    assignedPlayerName: (type==='private' || type==='double') ? player : null,
     cancelled: false, attendance: null, recurring: null
   };
 
   if (_modalSession) {
     // Editing existing
     const patch = { name, startTime: start, endTime: end, date, notes, type, assignedCoachId: coach||null,
-      groupId: isGroupType(type)?grp:null, assignedPlayerName: isPlayerType(type)?player:null, big };
+      groupId: (type==='group'||type==='camp')?grp:null, assignedPlayerName: (type==='private'||type==='double')?player:null };
     // Handle cancellation
     if (_rainMode === 'none') patch.cancelled = false;
     else if (_rainMode === 'general') patch.cancelled = { general: true, whole: false, from: null };
@@ -296,7 +332,7 @@ async function _confirmCopySession(sessionId) {
     batch.set(ref, {
       name: s.name, type: s.type, startTime: s.startTime, endTime: s.endTime, date: d,
       notes: s.notes || '', assignedCoachId: s.assignedCoachId || null,
-      groupId: s.groupId || null, assignedPlayerName: s.assignedPlayerName || null, big: s.big ?? null,
+      groupId: s.groupId || null, assignedPlayerName: s.assignedPlayerName || null,
       cancelled: false, attendance: null, recurring: null,
       createdBy: currentUser.id, createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });

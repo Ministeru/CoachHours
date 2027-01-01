@@ -1,4 +1,4 @@
-const CACHE = 'coach-hours-v15';
+const CACHE = 'coach-hours-v11';
 const ASSETS = [
   './index.html', './manifest.json',
   './css/main.css',
@@ -10,11 +10,6 @@ const ASSETS = [
   './js/modules/data.js',
   './js/modules/qrcode-lib.js',
   './js/modules/ui.js',
-  './js/modules/pay.js',
-  './js/modules/picker.js',
-  './js/modules/plan.js',
-  './js/modules/clients.js',
-  './js/modules/contract.js',
   './js/modules/calendar.js',
   './js/modules/sessions.js',
   './js/modules/groups.js',
