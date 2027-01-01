@@ -77,7 +77,17 @@ auth.onAuthStateChanged(async (fbUser) => {
 applyLangStrings();
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Reload once when an update takes over, so a new version shows without reopening twice
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!document.getElementById('app-modal')) location.reload();
+    }, { once: true });
+  }
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) reg.update().catch(() => {});
+    });
+  }).catch(() => {});
 }
 
 // Chrome/Edge/Android: capture the native install prompt instead of letting it show unprompted,
