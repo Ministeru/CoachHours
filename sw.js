@@ -1,4 +1,4 @@
-const CACHE = 'coach-hours-v15';
+const CACHE = 'coach-hours-v16';
 const ASSETS = [
   './index.html', './manifest.json',
   './css/main.css',
@@ -34,7 +34,7 @@ const CDN_ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, { cache: 'reload' })))));
   caches.open(CACHE).then(c => c.addAll(CDN_ASSETS)).catch(() => {});
   self.skipWaiting();
 });
@@ -50,7 +50,9 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request)
+    // no-cache: always ask the server whether a file changed (GitHub Pages lets browsers
+    // reuse a copy for 10 minutes, which left the app on the previous version after an update)
+    fetch(e.request, { cache: 'no-cache' })
       .then(response => {
         if (response.ok && response.type !== 'opaque') {
           const clone = response.clone();
