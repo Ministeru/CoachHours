@@ -4,8 +4,8 @@
   "description": "Tennis coach hours & salary tracker",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#111111",
-  "theme_color": "#111111",
+  "background_color": "#0b1210",
+  "theme_color": "#0b1210",
   "orientation": "portrait",
   "icons": [
     {
