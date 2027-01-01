@@ -24,7 +24,7 @@ auth.onAuthStateChanged(async (fbUser) => {
       viewingUserId = null;
 
       // Load data in parallel
-      await Promise.all([loadUserSettings(), loadAllCoaches()]);
+      await Promise.all([loadUserSettings(), loadAllCoaches(), loadContractMeta()]);
       subscribeSessions();
       subscribeGroups();
       subscribePlayers();
@@ -55,6 +55,9 @@ auth.onAuthStateChanged(async (fbUser) => {
     }
   } else {
     currentUser = null;
+    contractMeta = null;
+    bonuses = []; clients = [];
+    document.getElementById('contract-viewer')?.remove();
     if (sessionsUnsub) { sessionsUnsub(); sessionsUnsub = null; }
     if (groupsUnsub)   { groupsUnsub();   groupsUnsub = null; }
     if (playersUnsub)  { playersUnsub();  playersUnsub = null; }
