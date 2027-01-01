@@ -8,8 +8,16 @@ function saveUD(key, val) {
 
 async function loadUserSettings() {
   const ref = db.collection('users').doc(activeUid()).collection('data');
-  const [set] = await Promise.all([ref.doc('ch_settings').get()]);
+  const [set, bon, cli] = await Promise.all([ref.doc('ch_settings').get(), ref.doc('ch_bonuses').get(), ref.doc('ch_clients').get()]);
+  clients = cli.exists ? cli.data().data : [];
+  bonuses = bon.exists ? bon.data().data : [];
   settings = Object.assign({ ratePrivate: 80, rateGroup: 50, rateDouble: 120, rateCamp: 40, transportBonus: 15 }, set.exists ? set.data().data : {});
+}
+
+// Pay depends on sessions, rosters and events, which arrive separately
+function refreshMoneyViews() {
+  if (document.getElementById('screen-calendar').classList.contains('active')) renderCalendar();
+  if (document.getElementById('screen-summary').classList.contains('active')) renderSummary();
 }
 
 function subscribeSessions() {
@@ -25,7 +33,9 @@ function subscribeSessions() {
     sessions = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a,b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
-    if (document.getElementById('screen-calendar').classList.contains('active')) renderCalendar();
+    refreshMoneyViews();
+    _incomingReady = true;
+    showIncoming();
   }, e => console.error('[CoachHours] Sessions listener error:', e));
 }
 
@@ -35,6 +45,7 @@ function subscribeGroups() {
     groups = {};
     snap.docs.forEach(d => { groups[d.id] = { id: d.id, ...d.data() }; });
     if (document.getElementById('screen-groups').classList.contains('active')) renderGroups();
+    refreshMoneyViews();
   }, e => console.error('[CoachHours] Groups listener error:', e));
 }
 
@@ -55,6 +66,7 @@ function subscribeEvents() {
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a,b) => (a.startDate||'').localeCompare(b.startDate||''));
     updateEventsNav();
+    refreshMoneyViews();
     if (document.getElementById('screen-events')?.classList.contains('active')) renderEvents();
   }, e => console.error('[CoachHours] Events listener error:', e));
 }

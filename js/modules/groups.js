@@ -58,6 +58,7 @@ async function onGroupDrop(e, groupId) {
 }
 
 function renderGroups() {
+  renderClients();
   const addRow = document.getElementById('groups-add-btn-row');
   if (addRow) addRow.style.display = isAdmin() ? '' : 'none';
 
@@ -71,11 +72,9 @@ function renderGroups() {
     let inner = '';
     if (expanded) {
       const editMode = expandedGroupEditMode.has(g.id);
-      const chips = g.players.map(name =>
-        `<span class="player-chip">${escH(name)}${(isAdmin()&&editMode)?`<span class="rm" onclick="renameGroupPlayer('${g.id}','${escQ(name)}')" title="${t('rename')}" style="font-size:12px">✎</span><span class="rm" onclick="confirmRemovePlayer('${g.id}','${escQ(name)}')">×</span>`:''}
-        </span>`
-      ).join('') || `<span style="font-size:13px;color:var(--text3)">${t('noPlayers')}</span>`;
-
+      const chips = g.players.map(name => {
+        return `<span class="player-chip">${escH(name)}${(isAdmin()&&editMode)?`<span class="rm" onclick="renameGroupPlayer('${g.id}','${escQ(name)}')" title="${t('rename')}">✎</span><span class="rm" onclick="confirmRemovePlayer('${g.id}','${escQ(name)}')">×</span>`:''}</span>`;
+      }).join('') || `<span style="font-size:13px;color:var(--text3)">${t('noPlayers')}</span>`;
       const editToggleBtn = isAdmin() ? `<button onclick="toggleGroupEditMode('${g.id}')" style="padding:4px 12px;font-size:12px;background:${editMode?'var(--orange-bg)':'var(--bg3)'};color:${editMode?'var(--orange)':'var(--text2)'};border:0.5px solid ${editMode?'var(--orange)':'var(--border)'};border-radius:20px;cursor:pointer;font-family:inherit;margin-bottom:8px">${editMode?t('donePlayers'):t('editPlayers')}</button>` : '';
 
       const addPlayerRow = (isAdmin()&&editMode) ? `<div class="add-row">
@@ -134,7 +133,7 @@ function renderGroups() {
             <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${gColor};flex-shrink:0"></span>
             ${escH(g.name)}
           </div>
-          <div style="font-size:12px;color:var(--text2);margin-top:2px">${g.players.length}${SEP}${sessionCount} ${t('sessionsCount')}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px">${g.players.length} ${t('players')}${SEP}${sessionCount} ${t('sessionsCount')}</div>
         </div>
         <span style="font-size:22px;color:var(--text3);display:inline-block;transform:rotate(${expanded?'90':'0'}deg)">›</span>
       </div>${inner}
@@ -202,7 +201,6 @@ function confirmRemovePlayer(groupId, name) {
   });
 }
 
-// ─── RENAME PLAYER ────────────────────────────────────────
 // Generic rename prompt. onConfirm(newName) should return an error string to show inline,
 // or a falsy value on success (in which case the modal closes).
 function openRenamePlayerModal(currentName, onConfirm) {

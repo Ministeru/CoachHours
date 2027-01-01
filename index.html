@@ -1,10 +1,10 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="he" dir="rtl">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#111111">
+  <meta name="theme-color" content="#f1f3ec">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -58,6 +58,12 @@
     <!-- ── CALENDAR SCREEN ── -->
     <div id="screen-calendar" class="screen">
       <div class="header" style="padding-bottom:8px">
+        <button class="header-gear" onclick="showScreen('settings')" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+          stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z" />
+        </svg></button>
         <h1 id="app-header-title">שעות אימון</h1>
       </div>
       <div class="cal-toolbar">
@@ -72,14 +78,15 @@
         </div>
         <div class="cal-toolbar-controls">
           <div class="cal-view-toggle">
-            <button class="cal-view-btn active" id="cvb-month" onclick="setCalView('month')">חודש</button>
-            <button class="cal-view-btn" id="cvb-week" onclick="setCalView('week')">שבוע</button>
-            <button class="cal-view-btn" id="cvb-day" onclick="setCalView('day')">יום</button>
-          </div>
+            <button class="cal-view-btn active" id="cvb-day" onclick="setCalView('day')">Day</button>
+          <button class="cal-view-btn" id="cvb-month" onclick="setCalView('month')">Month</button>
+          <button class="cal-view-btn" id="cvb-plan" onclick="setCalView('plan')">Schedule</button>
+        </div>
           <button class="cal-add-btn admin-only" style="display:none" onclick="openSessionModal(null,null,null)"
             id="cal-add-btn">+ אימון</button>
         </div>
       </div>
+      <div id="cal-stats"></div>
       <div id="cal-body"></div>
     </div>
 
@@ -89,6 +96,7 @@
         <h1 id="groups-h1">שחקנים</h1>
         <p id="groups-subtitle">קבוצות ושחקנים פרטיים</p>
       </div>
+      <div id="clients-box"></div>
       <div class="section-divider" id="groups-section-divider">קבוצות</div>
       <div id="groups-add-btn-row" style="padding:0 16px 4px;display:none">
         <button class="btn btn-primary" style="margin-top:0" id="groups-add-btn" onclick="openAddGroupModal()">+ קבוצה
@@ -284,6 +292,11 @@
   <script src="js/modules/data.js"></script>
   <script src="js/modules/qrcode-lib.js"></script>
   <script src="js/modules/ui.js"></script>
+  <script src="js/modules/pay.js"></script>
+  <script src="js/modules/picker.js"></script>
+  <script src="js/modules/plan.js"></script>
+  <script src="js/modules/clients.js"></script>
+  <script src="js/modules/contract.js"></script>
   <script src="js/modules/calendar.js"></script>
   <script src="js/modules/sessions.js"></script>
   <script src="js/modules/groups.js"></script>
