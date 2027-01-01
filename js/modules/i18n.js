@@ -186,102 +186,6 @@ const STRINGS = {
   }
 };
 
-Object.assign(STRINGS.he, {
-  enrich: 'העשרה יחיד', enrich2: 'העשרה זוג', multi: 'מולטי-ספורט', tournament: 'טורניר', marketing: 'שיווק', dayView: 'יום',
-  myContract: 'החוזה שלי', viewContract: 'צפה בחוזה', uploadContract: 'העלאת חוזה', replaceContract: 'החלף חוזה',
-  contractHint: 'העלה את קובץ ה-PDF הסרוק או צילומים של העמודים. נשמר תחת החשבון שלך בלבד.',
-  contractReading: 'קורא את הקובץ…', contractNoPages: 'לא נמצאו עמודים סרוקים. העלה צילומים של העמודים.',
-  contractTooLong: 'עד 12 עמודים.', contractFailed: 'הפעולה נכשלה. נסה שוב.', pages: 'עמודים', zoom: 'הגדלה',
-  contractTerms: 'תנאי החוזה (מ-1.1.2027)', useContract: 'חשב לפי החוזה', oldRates: 'תעריפים לפני 2027',
-  groupSmall: 'קבוצה עד 4 משלמים', groupBig: 'קבוצה 5 ומעלה', per60min: '₪ / שעה',
-  paying: 'משלמים', payingPlayers: 'שחקנים משלמים', payingHint: 'ריק = לפי הרשימה. מי שלא שילם לא נספר.',
-  markPaid: 'סמן שילם / לא שילם', notPaid: 'לא שילם',
-  rainPaid: 'גשם, משולם', rainBtn: 'גשם', undoRain: 'בטל ביטול', earnedMonth: 'החודש', sessionsWord: 'אימונים',
-  bonuses: 'בונוסים', addBonus: '+ בונוס', bonusKind: 'סוג בונוס', quantity: 'כמות',
-  bonus_signup: 'נרשם חדש', bonus_internal: 'טורניר פנימי', bonus_regional: 'טורניר אזורי', bonus_national: 'טורניר ארצי',
-  hint_signup: '₪70 לכל נרשם', hint_internal: 'מספר הילדים שהגיעו. ₪30 לכל ילד מהעשירי', hint_regional: '₪1,000 לכל ילד שעבר שני סיבובים', hint_national: '₪2,000 לכל ילד שעבר שני סיבובים',
-  payday: 'שכר עד ה-9 לחודש. דוחות נוכחות עד ה-3.',
-});
-Object.assign(STRINGS.en, {
-  enrich: 'Enrichment', enrich2: 'Enrichment pair', multi: 'Multi-sport', tournament: 'Tournament', marketing: 'Marketing', dayView: 'Day',
-  myContract: 'My contract', viewContract: 'View contract', uploadContract: 'Upload contract', replaceContract: 'Replace contract',
-  contractHint: 'Upload the scanned PDF or photos of the pages. Saved under your account only.',
-  contractReading: 'Reading the file…', contractNoPages: 'No scanned pages found. Upload photos of the pages instead.',
-  contractTooLong: 'Up to 12 pages.', contractFailed: 'That did not work. Try again.', pages: 'pages', zoom: 'Zoom',
-  contractTerms: 'Contract terms (from 1.1.2027)', useContract: 'Calculate by contract', oldRates: 'Rates before 2027',
-  groupSmall: 'Group, up to 4 paying', groupBig: 'Group, 5 or more', per60min: '₪ / hour',
-  paying: 'paying', payingPlayers: 'Paying players', payingHint: 'Empty = from the roster. Unpaid players do not count.',
-  markPaid: 'Toggle paid / unpaid', notPaid: 'unpaid',
-  rainPaid: 'Rain, paid', rainBtn: 'Rain', undoRain: 'Undo cancel', earnedMonth: 'This month', sessionsWord: 'sessions',
-  bonuses: 'Bonuses', addBonus: '+ Bonus', bonusKind: 'Bonus type', quantity: 'Quantity',
-  bonus_signup: 'New sign-up', bonus_internal: 'Internal tournament', bonus_regional: 'Regional tournament', bonus_national: 'National tournament',
-  hint_signup: '₪70 per sign-up', hint_internal: 'Children who attended. ₪30 each from the 10th', hint_regional: '₪1,000 per child who passed two rounds', hint_national: '₪2,000 per child who passed two rounds',
-  payday: 'Salary by the 9th. Attendance reports by the 3rd.',
-});
-
-Object.assign(STRINGS.he, {
-  schedule: 'מערכת', usualTimes: 'שעות רגילות', hourLabel: 'שעה', minutesLabel: 'דקות', fullCalendar: 'לוח מלא', moreOptions: 'אפשרויות נוספות',
-  shiftDay: 'הזז את היום', moveDay: 'העבר יום', earnedIn: 'הכנסה', nextUp: 'האימון הבא', theme: 'מראה', light: 'בהיר', dark: 'כהה',
-  copyTo: 'העתק ל', copyFrom: 'העתק מ', setUp: 'הכן את', addSlot: 'משבצת חדשה', removeSlot: 'הסר משבצת',
-  planHint: 'המערכת השבועית של החודש. הקש על משבצת לשינוי, ובסוף החודש העתק לחודש הבא.',
-  planEmpty: 'אין עדיין אימונים בחודש הזה. העתק מחודש קודם או הוסף משבצות.',
-  planAdminOnly: 'רק מנהל יכול לערוך את המערכת.',
-  copyHint: 'אימון שהופיע פעם אחת בלבד לא מסומן. אימונים שכבר קיימים לא ייווצרו שוב.',
-  willCreate: 'אימונים ייווצרו', alreadyThere: 'כבר קיימים', createSessions: 'צור אימונים', pickWho: 'בחר קבוצה או שחקן.',
-  nothingToAdd: 'אין תאריכים חדשים להוסיף החודש.',
-  upcomingChange: 'אימונים קרובים ישתנו. אימונים שעברו או עם נוכחות לא ישתנו.',
-  upcomingRemove: 'אימונים קרובים יימחקו. אימונים שעברו או עם נוכחות יישארו.',
-});
-Object.assign(STRINGS.en, {
-  schedule: 'Schedule', usualTimes: 'Usual times', hourLabel: 'Hour', minutesLabel: 'Minutes', fullCalendar: 'Full calendar', moreOptions: 'More options',
-  shiftDay: 'Shift day', moveDay: 'Move day', earnedIn: 'Earned in', nextUp: 'Next session', theme: 'Appearance', light: 'Light', dark: 'Dark',
-  copyTo: 'Copy to', copyFrom: 'Copy from', setUp: 'Set up', addSlot: 'New slot', removeSlot: 'Remove slot',
-  planHint: "This month's weekly schedule. Tap a slot to change it, and copy to the next month when this one ends.",
-  planEmpty: 'No sessions in this month yet. Copy an earlier month or add slots.',
-  planAdminOnly: 'Only an admin can edit the schedule.',
-  copyHint: 'Sessions that happened only once are left unticked. Existing sessions are not created twice.',
-  willCreate: 'sessions will be created', alreadyThere: 'already there', createSessions: 'Create sessions', pickWho: 'Pick a group or a player.',
-  nothingToAdd: 'No new dates left to add this month.',
-  upcomingChange: 'upcoming sessions will change. Past ones and ones with attendance stay as they are.',
-  upcomingRemove: 'upcoming sessions will be deleted. Past ones and ones with attendance stay.',
-});
-
-Object.assign(STRINGS.he, { groupSize: 'גודל הקבוצה', sizeSmall: 'עד 4 שחקנים', sizeBig: 'מעל 4 שחקנים' });
-Object.assign(STRINGS.en, { groupSize: 'Group size', sizeSmall: 'Up to 4 players', sizeBig: 'More than 4 players' });
-
-Object.assign(STRINGS.he, {
-  monthHint: 'כך ייראה החודש. הקש על יום כדי לראות אותו או לדלג עליו (חג, חופשה).', weeklySlots: 'משבצות שבועיות',
-  skipDay: 'דלג על היום', keepDay: 'החזר את היום', nothingNew: 'אין אימונים חדשים ביום הזה.',
-  privateClients: 'לקוחות פרטיים', pasteMessage: 'הדבק הודעה', cancelDayMsg: 'ביטול יום', msgAll: 'הודעה לכולם', addClient: '+ לקוח',
-  editClient: 'עריכת לקוח', removeClient: 'מחק לקוח', removeClientSure: 'למחוק את הלקוח מהרשימה?', noClients: 'אין עדיין לקוחות. הוסף לקוח עם מספר טלפון.',
-  clientPlayer: 'שם השחקן', clientContact: 'איש קשר (הורה)', clientPhone: 'טלפון', clientNeeds: 'צריך שם שחקן ומספר טלפון מלא.',
-  sendMsg: 'שלח', opened: 'נפתח', kindOffer: 'הצעת מועד', kindConfirm: 'אישור', kindCancel: 'ביטול', addTime: '+ הצע עוד מועד',
-  messageText: 'ההודעה (אפשר לערוך)', openWhatsApp: 'פתח בוואטסאפ', close: 'סגור',
-  cancelDayHint: 'רק אימונים פרטיים וזוגיים. שלח לכל אחד, ואז סמן כמבוטלים.', noPrivateThatDay: 'אין אימונים פרטיים ביום הזה.',
-  noNumberFor: 'אין מספר עבור', markCancelled: 'סמן כמבוטלים', markedCancelled: 'סומנו כמבוטלים',
-  msgAllHint: 'כתוב פעם אחת, ואז הקש שלח ליד כל שם.',
-  pasteHint: 'העתק בוואטסאפ את ההודעה שקיבלת והדבק כאן. הקריאה נעשית במכשיר שלך בלבד.', pasteBtn: 'הדבק מהלוח',
-  fromWho: 'ממי ההודעה', wantsTrain: 'רוצה להתאמן', wantsCancel: 'רוצה לבטל', someone: 'מישהו', atTime: 'בשעה',
-  checkWhen: 'לא מצאתי יום או שעה בהודעה, בדוק למטה.', pickWhoSent: 'בחר ממי ההודעה.', noSessionThen: 'לא נמצא אימון קרוב במועד הזה.',
-  cancelThat: 'בטל את האימון', clashWith: 'כבר יש לך אימון בזמן הזה:', addToCalendar: 'הוסף ליומן', offerOther: 'הצע מועד אחר',
-});
-Object.assign(STRINGS.en, {
-  monthHint: 'This is how the month will look. Tap a day to see it or skip it (holiday, vacation).', weeklySlots: 'Weekly slots',
-  skipDay: 'Skip this day', keepDay: 'Put the day back', nothingNew: 'No new sessions on this day.',
-  privateClients: 'Private clients', pasteMessage: 'Paste a message', cancelDayMsg: 'Cancel a day', msgAll: 'Message everyone', addClient: '+ Client',
-  editClient: 'Edit client', removeClient: 'Remove client', removeClientSure: 'Remove this client from the list?', noClients: 'No clients yet. Add one with a phone number.',
-  clientPlayer: 'Player name', clientContact: 'Contact (parent)', clientPhone: 'Phone', clientNeeds: 'A player name and a full phone number are needed.',
-  sendMsg: 'Send', opened: 'Opened', kindOffer: 'Offer a time', kindConfirm: 'Confirm', kindCancel: 'Cancel', addTime: '+ Offer another time',
-  messageText: 'Message (you can edit it)', openWhatsApp: 'Open in WhatsApp', close: 'Close',
-  cancelDayHint: 'Private and pair sessions only. Send each one, then mark them cancelled.', noPrivateThatDay: 'No private sessions that day.',
-  noNumberFor: 'No number for', markCancelled: 'Mark as cancelled', markedCancelled: 'Marked as cancelled',
-  msgAllHint: 'Write it once, then tap Send next to each name.',
-  pasteHint: 'Copy the message you got in WhatsApp and paste it here. It is read on your device only.', pasteBtn: 'Paste from clipboard',
-  fromWho: 'Who sent it', wantsTrain: 'wants to train', wantsCancel: 'wants to cancel', someone: 'Someone', atTime: 'at',
-  checkWhen: 'I could not find a day or a time in the message; check below.', pickWhoSent: 'Pick who sent it.', noSessionThen: 'No upcoming session found at that time.',
-  cancelThat: 'Cancel the session', clashWith: 'You already have a session then:', addToCalendar: 'Add to calendar', offerOther: 'Offer another time',
-});
-
 function t(key) { return (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key; }
 
 function setLang(newLang) {
@@ -325,8 +229,8 @@ function applyLangStrings() {
   const rbtn = document.getElementById('auth-resend-btn'); if (rbtn) rbtn.textContent = t('resendVerification');
   // Cal view buttons
   const cvbM = document.getElementById('cvb-month'); if (cvbM) cvbM.textContent = t('month');
-  const cvbP = document.getElementById('cvb-plan'); if (cvbP) cvbP.textContent = t('schedule');
-  const cvbD = document.getElementById('cvb-day'); if (cvbD) cvbD.textContent = t('dayView');
+  const cvbW = document.getElementById('cvb-week'); if (cvbW) cvbW.textContent = t('week');
+  const cvbD = document.getElementById('cvb-day'); if (cvbD) cvbD.textContent = t('day');
   // Nav labels (bottom nav + sidebar)
   const nlc = document.getElementById('nav-lbl-calendar'); if (nlc) nlc.textContent = t('calendar');
   const nlg = document.getElementById('nav-lbl-groups'); if (nlg) nlg.textContent = t('playersTab');

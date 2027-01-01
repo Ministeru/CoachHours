@@ -15,7 +15,6 @@ function dpInit(id, dates, opts) {
     month: sorted.length ? parseDate(sorted[0]) : new Date(),
     single: !!(opts && opts.single),
     paint: null,
-    onPick: opts?.onPick,
   };
 }
 
@@ -69,7 +68,7 @@ function dpDown(id, e) {
   // Touch pointers get implicit capture to the pressed cell — release it so
   // pointerover can fire on the other cells during a drag.
   try { cell.releasePointerCapture(e.pointerId); } catch (_) {}
-  if (st.single) { st.selected = new Set([cell.dataset.date]); dpRender(id); st.onPick?.(); return; }
+  if (st.single) { st.selected = new Set([cell.dataset.date]); dpRender(id); return; }
   st.paint = st.selected.has(cell.dataset.date) ? 'remove' : 'add';
   dpToggle(id, cell);
 }

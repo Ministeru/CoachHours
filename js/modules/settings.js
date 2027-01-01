@@ -66,12 +66,41 @@ async function shareAppLink() {
 }
 
 function renderSettings() {
+  const ratesSection = isAdmin() ? `
+    <div class="section-divider">${t('rates')}</div>
+    <div class="card">
+      <div class="rate-row">
+        <label>${t('ratePrivate')}</label>
+        <input type="number" id="rate-private" value="${settings.ratePrivate}" min="0" oninput="saveSettings()">
+        <span class="rate-suffix">${t('per45min')}</span>
+      </div>
+      <div class="rate-row">
+        <label>${t('rateGroup')}</label>
+        <input type="number" id="rate-group" value="${settings.rateGroup}" min="0" oninput="saveSettings()">
+        <span class="rate-suffix">${t('perHour')}</span>
+      </div>
+      <div class="rate-row">
+        <label>${t('rateDouble')}</label>
+        <input type="number" id="rate-double" value="${settings.rateDouble}" min="0" oninput="saveSettings()">
+        <span class="rate-suffix">${t('per45min')}</span>
+      </div>
+      <div class="rate-row">
+        <label>${t('rateCamp')}</label>
+        <input type="number" id="rate-camp" value="${settings.rateCamp}" min="0" oninput="saveSettings()">
+        <span class="rate-suffix">${t('perHour')}</span>
+      </div>
+      <div class="rate-row">
+        <label>${t('transportBonus')}</label>
+        <input type="number" id="rate-transport" value="${settings.transportBonus}" min="0" oninput="saveSettings()">
+        <span class="rate-suffix">${t('perDay')}</span>
+      </div>
+    </div>` : '';
+
   const accountRole = isAdmin() ? `${t('adminCoach')}${SEP}${t('coach')}` : t('coach');
 
   document.getElementById('settings-body').innerHTML = `
     ${renderInstallSection()}
-    ${contractCardHtml()}
-    ${contractTermsHtml()}
+    ${ratesSection}
     <div class="section-divider">${t('language')}</div>
     <div class="card">
       <div style="display:flex;align-items:center;justify-content:space-between">
@@ -79,14 +108,6 @@ function renderSettings() {
         <div class="type-toggle" style="width:auto">
           <button class="type-btn${lang==='he'?' act-group':''}" style="padding:8px 16px;font-size:13px" onclick="setLang('he')">עברית</button>
           <button class="type-btn${lang==='en'?' act-private':''}" style="padding:8px 16px;font-size:13px" onclick="setLang('en')">English</button>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <span style="font-size:14px">${t('theme')}</span>
-        <div class="chip-group" style="margin:0">
-          ${['light','dark'].map(x => `<button class="chip${document.documentElement.dataset.theme===x?' active':''}" onclick="setTheme('${x}')">${t(x)}</button>`).join('')}
         </div>
       </div>
     </div>
@@ -121,36 +142,13 @@ function renderSettings() {
   `;
 }
 
-function contractTermsHtml() {
-  if (viewingUserId) return '';
-  const on = contractEnabled();
-  const per = k => k === 'travel' ? t('perDay') : ['camp','tournament','marketing'].includes(k) ? t('per60min') : t('per45min');
-  const label = k => k === 'travel' ? t('transportBonus') : t(k);
-  return `
-    <div class="section-divider">${t('contractTerms')}</div>
-    <div class="card">
-      <label class="rate-row"><span style="flex:1">${t('useContract')}</span>
-        <input type="checkbox" class="switch" ${on?'checked':''} onchange="setContractOn(this.checked)"></label>
-      ${on ? Object.keys(CONTRACT_DEFAULTS).map(k => `
-        <div class="rate-row">
-          <label for="contract-${k}">${label(k)}</label>
-          <input type="number" id="contract-${k}" min="0" inputmode="decimal" value="${contractRate(k)}" onchange="setContractRate('${k}', this.value)">
-          <span class="rate-suffix">${per(k)}</span>
-        </div>`).join('') : ''}
-    </div>`;
-}
-
-function setContractOn(on) {
-  if (!requireAuth() || viewingUserId) return;
-  settings.contractOn = on;
-  saveUD('ch_settings', settings);
-  renderSettings();
-}
-
-function setContractRate(key, value) {
-  if (!requireAuth() || viewingUserId) return;
-  const v = parseFloat(value);
-  settings.contract = { ...(settings.contract || {}), [key]: isNaN(v) ? CONTRACT_DEFAULTS[key] : v };
+function saveSettings() {
+  if (!isAdmin()) return;
+  settings.ratePrivate = parseFloat(document.getElementById('rate-private')?.value) || 80;
+  settings.rateGroup   = parseFloat(document.getElementById('rate-group')?.value)   || 50;
+  settings.rateDouble      = parseFloat(document.getElementById('rate-double')?.value)    || 120;
+  settings.rateCamp        = parseFloat(document.getElementById('rate-camp')?.value)      || 40;
+  settings.transportBonus  = parseFloat(document.getElementById('rate-transport')?.value) ?? 15;
   saveUD('ch_settings', settings);
 }
 
